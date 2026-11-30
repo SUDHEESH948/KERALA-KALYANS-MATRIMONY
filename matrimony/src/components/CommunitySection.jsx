@@ -3,17 +3,17 @@ import DepthCarousel from "./DepthCarousel";
 const categories = [
   {
     title: "Hindu Matrimony",
-    image: "/hindu-wedding.jpg",
+    image: "/hindu-wedding.webp",
     alt: "Hindu wedding couple",
   },
   {
     title: "Christian Matrimony",
-    image: "/christian-wedding.jpg",
+    image: "/christian-wedding.webp",
     alt: "Christian wedding couple",
   },
   {
     title: "NRI Matrimony",
-    image: "/nri-matrimony.jpg",
+    image: "/nri-matrimony.webp",
     alt: "NRI wedding couple",
   },
 ];

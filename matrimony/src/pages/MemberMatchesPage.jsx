@@ -330,7 +330,7 @@ export default function MemberMatchesPage({ currentMember, onLogout, onNavigateH
               className="flex items-center gap-2.5 group cursor-pointer text-left"
             >
               <img
-                src="/kerala-kalyan-logo.png"
+                src="/kerala-kalyan-logo.webp"
                 alt="Kerala Kalyans Matrimony"
                 className="h-8 sm:h-10 lg:h-12 w-auto object-contain mix-blend-multiply"
               />
@@ -684,10 +684,10 @@ export default function MemberMatchesPage({ currentMember, onLogout, onNavigateH
                     title="Click to view full separate profile page"
                   >
                     <img
-                      src={p.photo || '/kerala-hero-couple.jpg'}
+                      src={p.photo || '/kerala-hero-couple.webp'}
                       alt={p.name}
                       onError={(e) => {
-                        const fallback = '/kerala-hero-couple.jpg'
+                        const fallback = '/kerala-hero-couple.webp'
                         if (e.currentTarget.getAttribute('src') !== fallback) {
                           e.currentTarget.src = fallback
                         }
@@ -877,11 +877,11 @@ export default function MemberMatchesPage({ currentMember, onLogout, onNavigateH
             {/* Header Image Cover */}
             <div className="relative h-48 sm:h-56 bg-gray-900 overflow-hidden">
               <img
-                src={viewingProfile.photo || '/kerala-hero-couple.jpg'}
+                src={viewingProfile.photo || '/kerala-hero-couple.webp'}
                 alt={viewingProfile.name}
                 onError={(e) => {
                   e.currentTarget.onerror = null
-                  e.currentTarget.src = '/kerala-hero-couple.jpg'
+                  e.currentTarget.src = '/kerala-hero-couple.webp'
                 }}
                 className="h-full w-full object-cover object-top filter brightness-90 select-none pointer-events-none"
                 draggable={false}

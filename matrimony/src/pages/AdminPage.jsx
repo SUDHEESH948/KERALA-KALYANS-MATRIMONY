@@ -649,7 +649,7 @@ export default function AdminPage({ onExit }) {
         <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-[var(--admin-border)] p-5 sm:p-8">
           <div className="text-center mb-6">
             <img
-              src="/kerala-kalyan-logo.png"
+              src="/kerala-kalyan-logo.webp"
               alt="Kerala Kalyans Matrimony"
               className="h-12 w-auto mx-auto object-contain mb-3"
             />
@@ -730,7 +730,7 @@ export default function AdminPage({ onExit }) {
         <div className="mx-auto max-w-[1400px] px-2.5 sm:px-6 py-2.5 sm:py-3.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <img
-              src="/kerala-kalyan-logo.png"
+              src="/kerala-kalyan-logo.webp"
               alt="Kerala Kalyans Matrimony"
               className="h-8 sm:h-9 w-auto object-contain bg-white rounded-md p-1 flex-shrink-0"
             />

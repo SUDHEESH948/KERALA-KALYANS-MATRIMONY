@@ -285,7 +285,7 @@ export default function RegisterModal({
           <div className="bg-[#e2b82f] px-3.5 sm:px-8 py-3.5 sm:py-5 text-[#332500] flex items-center justify-between">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <img
-                src="/kerala-kalyan-logo.png"
+                src="/kerala-kalyan-logo.webp"
                 alt="Kerala Kalyans Matrimony"
                 className="h-11 sm:h-12 w-auto object-contain bg-white rounded-lg p-0 flex-shrink-0"
               />

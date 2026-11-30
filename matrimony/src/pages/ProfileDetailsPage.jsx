@@ -222,7 +222,7 @@ export default function ProfileDetailsPage({
               <span>Back to Matches</span>
             </button>
             <img
-              src="/kerala-kalyan-logo.png"
+              src="/kerala-kalyan-logo.webp"
               alt="Kerala Kalyans Matrimony"
               className="h-8 sm:h-9 w-auto object-contain mix-blend-multiply hidden sm:block"
             />

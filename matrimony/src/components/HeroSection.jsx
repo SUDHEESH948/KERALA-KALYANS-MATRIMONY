@@ -1,9 +1,51 @@
-import { motion } from 'framer-motion'
+import { useEffect, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import { Search, ChevronDown, X } from 'lucide-react'
+
+const HERO_SLIDES = [
+  { src: '/hero/slide-1.webp', alt: 'Bride and groom in traditional wedding attire', objectPosition: 'object-[72%_20%] sm:object-[center_20%]' },
+  { src: '/hero/slide-2.webp', alt: 'Happy newlywed couple celebrating with garlands and bouquets', objectPosition: 'object-[center_18%]' },
+  { src: '/hero/slide-3.webp', alt: 'Traditional Kerala couple walking in kasavu attire', objectPosition: 'object-[center_20%]' },
+  { src: '/hero/slide-4.webp', alt: 'Kerala wedding couple by the backwaters with traditional performers', objectPosition: 'object-[center_35%]' },
+  { src: '/hero/slide-5.webp', alt: 'Joyful Kerala wedding dance celebration with family and friends', objectPosition: 'object-[center_20%]' },
+  { src: '/hero/slide-6.webp', alt: 'Newlywed couple holding hands in gold traditional attire', objectPosition: 'object-[center_20%]' },
+]
+
+const SLIDE_INTERVAL_MS = 4000
+
+const slideVariants = {
+  enter: (direction) => ({
+    x: direction > 0 ? '100%' : '-100%',
+    opacity: 0.6,
+  }),
+  center: {
+    x: 0,
+    opacity: 1,
+  },
+  exit: (direction) => ({
+    x: direction > 0 ? '-100%' : '100%',
+    opacity: 0.6,
+  }),
+}
 
 const SelectBox = ({ value, onChange, children, small = false, variant = 'dark' }) => <div className="relative"><select value={value} onChange={onChange} className={`w-full appearance-none ${variant === 'light' ? 'rounded-2xl border border-[#e4d9c2] bg-[#faf7ef] text-[#26312b] shadow-none focus:border-[#701C35] focus:ring-[#701C35]/25' : 'rounded bg-white text-gray-800 shadow-sm focus:ring-[#d3a825]'} ${small ? 'px-2 py-2 text-xs' : 'px-4 py-3 text-base'} font-medium outline-none focus:ring-2`}>{children}</select><ChevronDown className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 ${variant === 'light' ? 'text-[#38463e]' : 'text-gray-500'}`} size={small ? 13 : 18} /></div>
 
 export default function HeroSection({ lookingFor, setLookingFor, ageFrom, setAgeFrom, ageTo, setAgeTo, religion, setReligion, motherTongue, setMotherTongue, mobileSearchOpen, setMobileSearchOpen, searchProfiles, currentMember, onOpenMatches }) {
+  const [slideState, setSlideState] = useState({ index: 0, direction: 1 })
+  const [isPaused, setIsPaused] = useState(false)
+
+  useEffect(() => {
+    if (isPaused) return undefined
+    const timer = setInterval(() => {
+      setSlideState((prev) => ({
+        index: (prev.index + 1) % HERO_SLIDES.length,
+        direction: 1,
+      }))
+    }, SLIDE_INTERVAL_MS)
+    return () => clearInterval(timer)
+  }, [isPaused])
+
+  const currentSlide = HERO_SLIDES[slideState.index]
   const ages = Array.from({ length: 53 }, (_, i) => 18 + i)
   const religions = ['Select', 'Hindu', 'Christian', 'Sikh', 'Jain', 'Buddhist', 'Parsi', 'Jewish', 'Any']
   const languages = ['Select', 'Malayalam', 'Tamil', 'Telugu', 'Kannada', 'Hindi', 'Marathi', 'Bengali', 'Gujarati', 'Punjabi', 'Odia', 'Urdu', 'English']
@@ -13,12 +55,25 @@ export default function HeroSection({ lookingFor, setLookingFor, ageFrom, setAge
   }
   const ageOptions = ages.map(age => <option key={age} value={age}>{age}</option>)
   return <section className="bg-white px-3 pb-8 sm:px-6 sm:pb-12 lg:px-10">
-    <div className="relative mx-auto min-h-[620px] max-w-[1440px] overflow-hidden rounded-[26px] bg-[#252b2e] sm:min-h-[650px] sm:rounded-[34px] md:min-h-[680px]">
-    <picture>
-      <source media="(min-width: 1024px)" srcSet="/homepage/desctop.png" />
-      <source media="(min-width: 640px)" srcSet="/homepage/tab.png" />
-      <img src="/homepage/mobile.png" alt="Kerala wedding celebration" className="absolute inset-0 h-full w-full object-cover object-[center_15%]" />
-    </picture>
+    <div
+      className="relative mx-auto min-h-[620px] max-w-[1440px] overflow-hidden rounded-[26px] bg-[#252b2e] sm:min-h-[650px] sm:rounded-[34px] md:min-h-[680px]"
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
+    >
+    <AnimatePresence initial={false} custom={slideState.direction} mode="sync">
+      <motion.img
+        key={currentSlide.src}
+        src={currentSlide.src}
+        alt={currentSlide.alt}
+        custom={slideState.direction}
+        variants={slideVariants}
+        initial="enter"
+        animate="center"
+        exit="exit"
+        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+        className={`absolute inset-0 h-full w-full object-cover ${currentSlide.objectPosition}`}
+      />
+    </AnimatePresence>
     <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/75 via-black/30 to-black/10" />
     <div className="relative z-10 mx-auto flex min-h-[620px] w-full max-w-[1320px] flex-col px-5 py-10 sm:min-h-[650px] sm:px-10 sm:py-12 md:min-h-[680px] md:px-12 md:py-12">
       <motion.div className="flex h-full flex-1 flex-col justify-between" initial={{ opacity: 0, y: 25 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
