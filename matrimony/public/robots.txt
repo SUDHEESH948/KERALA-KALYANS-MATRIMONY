@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+
+Disallow: /admin
+Disallow: /change-password
+Disallow: /api/
+
+Sitemap: https://keralakalyans.com/sitemap.xml

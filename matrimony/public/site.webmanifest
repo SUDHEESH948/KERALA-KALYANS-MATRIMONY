@@ -1,0 +1,16 @@
+{
+  "name": "Kerala Kalyans Matrimony",
+  "short_name": "Kerala Kalyans",
+  "description": "Trusted Kerala matchmaking for verified Malayalam, Hindu, Christian, and NRI brides and grooms.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F1",
+  "theme_color": "#701C35",
+  "icons": [
+    {
+      "src": "/kerala-kalyan-logo.webp",
+      "sizes": "512x512",
+      "type": "image/webp"
+    }
+  ]
+}

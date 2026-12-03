@@ -9,6 +9,7 @@ import NotificationCenterModal from './components/NotificationCenterModal'
 import FloatingWhatsAppButton from './components/FloatingWhatsAppButton'
 import MembershipWarning from './components/MembershipWarning'
 import { defaultContact, requestContact } from './config/contact'
+import { updatePageSeo } from './utils/seo'
 
 export default function App() {
   const [currentMember, setCurrentMember] = useState(() => {
@@ -165,6 +166,20 @@ export default function App() {
   }
 
   const showMatches = isMatchesView && currentMember && !viewingProfileId && !isChangePasswordView && !isAdminView
+
+  useEffect(() => {
+    if (viewingProfileId) {
+      updatePageSeo('profile')
+    } else if (isChangePasswordView) {
+      updatePageSeo('changePassword')
+    } else if (isAdminView) {
+      updatePageSeo('admin')
+    } else if (showMatches) {
+      updatePageSeo('matches')
+    } else {
+      updatePageSeo('home')
+    }
+  }, [viewingProfileId, isChangePasswordView, isAdminView, showMatches])
 
   return (
     <NotificationProvider>

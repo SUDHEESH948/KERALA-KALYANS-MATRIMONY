@@ -113,8 +113,10 @@ export default function HomePage({ onOpenAdmin, onOpenMatches, contact }) {
         setMenuOpen={setMenuOpen}
       />
 
-      {/* 2. Hero Section */}
-      <HeroSection
+      {/* Main Content */}
+      <main>
+        {/* 2. Hero Section */}
+        <HeroSection
         lookingFor={lookingFor}
         setLookingFor={setLookingFor}
         ageFrom={ageFrom}
@@ -144,10 +146,11 @@ export default function HomePage({ onOpenAdmin, onOpenMatches, contact }) {
       {/* 6. Success Stories Section */}
       <StoriesSection />
 
-      {/* 7. Membership & Policy Section */}
-      <MembershipSection
-        onOpenRegister={() => setIsRegisterOpen(true)}
-      />
+        {/* 7. Membership & Policy Section */}
+        <MembershipSection
+          onOpenRegister={() => setIsRegisterOpen(true)}
+        />
+      </main>
 
       {/* 8. Footer Section */}
       <FooterSection
