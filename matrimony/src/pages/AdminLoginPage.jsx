@@ -73,7 +73,7 @@ export default function AdminLoginPage() {
       <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-[var(--admin-border)] p-5 sm:p-8">
         <div className="text-center mb-6">
           <img
-            src="/kerala-kalyan-logo.webp"
+            src="/hero/logo/KERALA KALYANS MATRIMONY LOGO-02.png"
             alt="Kerala Kalyans Matrimony"
             className="h-12 w-auto mx-auto object-contain mb-3"
           />

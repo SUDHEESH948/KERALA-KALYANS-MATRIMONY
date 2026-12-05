@@ -8,7 +8,7 @@ export default function NotFoundPage() {
     <div className="min-h-screen bg-[#FAF7F1] flex flex-col items-center justify-center px-4 py-12 text-center">
       <div className="w-full max-w-md rounded-2xl border border-[#eadfce] bg-white p-8 shadow-sm">
         <img
-          src="/kerala-kalyan-logo.webp"
+          src="/hero/logo/KERALA KALYANS MATRIMONY LOGO-02.png"
           alt="Kerala Kalyans Matrimony"
           className="mx-auto mb-5 h-14 w-auto object-contain"
         />

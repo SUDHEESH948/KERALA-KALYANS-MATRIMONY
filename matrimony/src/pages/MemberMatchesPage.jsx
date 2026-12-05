@@ -332,7 +332,7 @@ export default function MemberMatchesPage({ currentMember, onLogout, onNavigateH
               className="flex items-center gap-2.5 group cursor-pointer text-left"
             >
               <img
-                src="/kerala-kalyan-logo.webp"
+                src="/hero/logo/KERALA KALYANS MATRIMONY LOGO-02.png"
                 alt="Kerala Kalyans Matrimony"
                 className="h-8 sm:h-10 lg:h-12 w-auto object-contain mix-blend-multiply"
               />

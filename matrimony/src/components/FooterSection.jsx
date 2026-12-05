@@ -67,7 +67,7 @@ export default function FooterSection({ onOpenRegister, onOpenTerms, contact }) 
       <div className="mx-auto max-w-[1200px]">
         <div className="grid gap-9 border-b border-white/10 pb-9 sm:gap-10 lg:grid-cols-[1.25fr_.9fr_.9fr]">
           <section>
-            <img src="/kerala-kalyan-logo.webp" alt="Kerala Kalyans Matrimony" className="h-12 w-auto rounded-lg bg-white p-1.5 mix-blend-normal" />
+            <img src="/hero/logo/KERALA KALYANS MATRIMONY LOGO-02.png" alt="Kerala Kalyans Matrimony" className="h-12 w-auto rounded-lg bg-white p-1.5 mix-blend-normal" />
             <p className="mt-4 max-w-sm text-sm leading-6 text-white/60">Meaningful matrimonial connections built with trust, care, and transparency.</p>
             <div className="mt-5 flex items-center gap-2.5">
               <a href="#" aria-label="Facebook" className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 text-white/55 transition hover:border-[#c79c18] hover:text-[#E8CA91]"><Globe2 size={15} /></a>

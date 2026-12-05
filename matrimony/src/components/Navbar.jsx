@@ -20,7 +20,7 @@ export default function Navbar({
       <div className="mx-auto flex max-w-[1400px] items-center justify-between px-3 sm:px-5 py-3 sm:py-4 lg:px-12">
         <Link to="/" className="flex shrink-0 items-center" aria-label="Kerala Kalyans home">
           <img
-            src="/kerala-kalyan-logo.webp"
+            src="/hero/logo/KERALA KALYANS MATRIMONY LOGO-02.png"
             alt="Kerala Kalyans Matrimony"
             className="h-12 w-auto object-contain contrast-[1.12] saturate-[1.2] drop-shadow-[0_1px_0_rgba(180,135,35,0.12)] sm:h-14 md:h-16"
           />

@@ -120,7 +120,7 @@ export default function MemberLoginModal({
           <div className="bg-[#e2b82f] px-5 py-4 text-[#332500] flex items-center justify-between">
             <div className="flex items-center gap-2.5 min-w-0">
               <img
-                src="/kerala-kalyan-logo.webp"
+                src="/hero/logo/KERALA KALYANS MATRIMONY LOGO-02.png"
                 alt="Kerala Kalyans Matrimony"
                 className="h-9 w-auto object-contain bg-white rounded-lg p-1 flex-shrink-0"
               />

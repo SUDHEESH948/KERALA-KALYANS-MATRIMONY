@@ -166,7 +166,7 @@ export default function AdminLayout() {
               {sidebarOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
             <img
-              src="/kerala-kalyan-logo.webp"
+              src="/hero/logo/KERALA KALYANS MATRIMONY LOGO-02.png"
               alt="Kerala Kalyans Matrimony"
               className="h-8 sm:h-9 w-auto object-contain bg-white rounded-md p-1 flex-shrink-0"
             />
