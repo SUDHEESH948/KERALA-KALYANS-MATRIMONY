@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import HeroSection from '../components/HeroSection'
 import TrustSection from '../components/TrustSection'
@@ -12,9 +13,11 @@ import MemberLoginModal from '../components/MemberLoginModal'
 import TermsPolicyDialog from '../components/TermsPolicyDialog'
 import { API_BASE } from '../config/api'
 
-export default function HomePage({ onOpenAdmin, onOpenMatches, contact }) {
+export default function HomePage({ onOpenAdmin, onOpenMatches, contact, initialLoginOpen = false }) {
+  const navigate = useNavigate()
+  const location = useLocation()
   const [isRegisterOpen, setIsRegisterOpen] = useState(false)
-  const [isLoginOpen, setIsLoginOpen] = useState(false)
+  const [isLoginOpen, setIsLoginOpen] = useState(initialLoginOpen)
   const [isTermsOpen, setIsTermsOpen] = useState(false)
   const [currentMember, setCurrentMember] = useState(() => {
     try {
@@ -39,17 +42,12 @@ export default function HomePage({ onOpenAdmin, onOpenMatches, contact }) {
     trustedExperience: 10
   })
 
-  // Automatically open Member Login if approval email link is clicked (#login or ?login=true)
+  // Automatically open Member Login on /login route or ?login=true query param
   useEffect(() => {
-    const checkLoginHash = () => {
-      if (window.location.hash.startsWith('#login') || window.location.search.includes('login=true')) {
-        setIsLoginOpen(true)
-      }
+    if (initialLoginOpen || location.search.includes('login=true')) {
+      setIsLoginOpen(true)
     }
-    checkLoginHash()
-    window.addEventListener('hashchange', checkLoginHash)
-    return () => window.removeEventListener('hashchange', checkLoginHash)
-  }, [])
+  }, [initialLoginOpen, location.search])
 
   const handleLogoutMember = () => {
     localStorage.removeItem('apremiya_member_user')
@@ -172,13 +170,13 @@ export default function HomePage({ onOpenAdmin, onOpenMatches, contact }) {
         }}
       />
 
-      {/* 10. Member Login Modal (Opened via Login Button or Email Link) */}
+      {/* 10. Member Login Modal (Opened via Login Button, /login, or Email Link) */}
       <MemberLoginModal
         isOpen={isLoginOpen}
         onClose={() => {
           setIsLoginOpen(false)
-          if (window.location.hash.startsWith('#login')) {
-            window.location.hash = ''
+          if (location.pathname === '/login') {
+            navigate('/', { replace: true })
           }
         }}
         onLoginSuccess={(member) => {
@@ -186,12 +184,12 @@ export default function HomePage({ onOpenAdmin, onOpenMatches, contact }) {
           if (onOpenMatches) {
             onOpenMatches(member)
           } else {
-            window.location.hash = '#matches'
+            navigate('/matches')
           }
         }}
-        onRequireChangePassword={({ token, email, member }) => {
+        onRequireChangePassword={() => {
           setIsLoginOpen(false)
-          window.location.hash = '#change-password'
+          navigate('/change-password', { replace: true })
         }}
         onOpenRegister={() => {
           setIsLoginOpen(false)

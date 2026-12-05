@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Menu, X, ShieldCheck, LogIn, LogOut, UserCheck, Sparkles, Home, Users, Crown, UserPlus } from 'lucide-react'
 import { useNotification } from '../context/NotificationContext'
 import SafeAvatar from './SafeAvatar'
@@ -17,16 +18,16 @@ export default function Navbar({
   return (
     <nav className="sticky top-0 z-50 bg-white/95 shadow-[0_8px_28px_rgba(36,42,45,0.06)] backdrop-blur-xl">
       <div className="mx-auto flex max-w-[1400px] items-center justify-between px-3 sm:px-5 py-3 sm:py-4 lg:px-12">
-        <a href="#" className="flex shrink-0 items-center" aria-label="Kerala Kalyans home">
+        <Link to="/" className="flex shrink-0 items-center" aria-label="Kerala Kalyans home">
           <img
             src="/kerala-kalyan-logo.webp"
             alt="Kerala Kalyans Matrimony"
             className="h-12 w-auto object-contain contrast-[1.12] saturate-[1.2] drop-shadow-[0_1px_0_rgba(180,135,35,0.12)] sm:h-14 md:h-16"
           />
-        </a>
+        </Link>
 
         <div className="hidden items-center gap-8 text-sm font-semibold font-sans text-[#545b5f] lg:flex">
-          <a href="#" className="text-[#701C35] transition hover:text-[#c79c18]">Home</a>
+          <Link to="/" className="text-[#701C35] transition hover:text-[#c79c18]">Home</Link>
           <a href="#membership" className="transition hover:text-[#c79c18]">Membership</a>
         </div>
 
@@ -178,10 +179,10 @@ export default function Navbar({
           )}
 
           <div className="grid grid-cols-3 gap-2">
-            <a href="#" onClick={() => setMenuOpen(false)} className="flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-xl border border-[#eadfce] bg-white px-1 text-center text-[12px] font-bold text-[#343a3d] shadow-xs transition active:scale-95">
+            <Link to="/" onClick={() => setMenuOpen(false)} className="flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-xl border border-[#eadfce] bg-white px-1 text-center text-[12px] font-bold text-[#343a3d] shadow-xs transition active:scale-95">
               <Home size={18} className="text-[#d3a825]" />
               <span>Home</span>
-            </a>
+            </Link>
             <a href="#community" onClick={() => setMenuOpen(false)} className="flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-xl border border-[#eadfce] bg-white px-1 text-center text-[12px] font-bold text-[#343a3d] shadow-xs transition active:scale-95">
               <Users size={18} className="text-[#d3a825]" />
               <span>Community</span>

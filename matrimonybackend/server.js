@@ -15,6 +15,7 @@ import contactRoutes from './routes/contactRoutes.js'
 import photoRoutes from './routes/photoRoutes.js'
 import happyCoupleRoutes from './routes/happyCoupleRoutes.js'
 import { purgeDummyData } from './controllers/statsController.js'
+import { requireSignedAdmin } from './middleware/auth.js'
 import { notFound, errorHandler } from './middleware/errorHandler.js'
 import { startMarriageSurveyScheduler } from './services/marriageSurvey.js'
 import { startOcrService } from './services/ocrProcess.js'
@@ -40,14 +41,16 @@ app.use('/api/stats', statsRoutes)
 app.use('/api/contact', contactRoutes)
 app.use('/api/photos', photoRoutes)
 app.use('/api/happy-couples', happyCoupleRoutes)
-app.post('/api/admin/clean-dummy-data', purgeDummyData)
+app.post('/api/admin/clean-dummy-data', requireSignedAdmin, purgeDummyData)
 
 // Health Check
 app.get('/api/health', (req, res) => {
+  const ocrConfigured = Boolean(process.env.OCR_SERVICE_URL?.trim())
   res.json({
     status: 'online',
     database: mongoose.connection.readyState === 1 ? 'connected (MongoDB Atlas)' : 'disconnected',
     service: 'Kerala Kalyans Matrimony API Server',
+    ocrConfigured,
     uptime: process.uptime(),
     timestamp: new Date().toISOString()
   })
@@ -70,11 +73,13 @@ const startServer = async () => {
         stopMarriageSurveyScheduler()
         stopOcrService()
       })
+      const ocrUrl = process.env.OCR_SERVICE_URL?.trim()
       console.log('==============================================')
       console.log(` Apremiya Matrimony Server Running!`)
       console.log(` Mode: ${process.env.NODE_ENV || 'development'}`)
       console.log(` Port: http://localhost:${PORT}`)
       console.log(` MongoDB Atlas: Connected`)
+      console.log(` OCR Service: ${ocrUrl || 'Not configured (set OCR_SERVICE_URL)'}`)
       console.log(` Admin: ${process.env.ADMIN_EMAIL || 'admin@apremiya.com'}`)
       console.log('==============================================')
     })

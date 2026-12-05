@@ -1,6 +1,9 @@
+import { useNavigate } from 'react-router-dom'
 import ChangePasswordModal from '../components/ChangePasswordModal'
+import { clearMemberSession } from '../utils/auth'
 
 export default function ChangePasswordPage({ onPasswordChanged }) {
+  const navigate = useNavigate()
   const currentMember = (() => {
     try {
       return JSON.parse(localStorage.getItem('apremiya_member_user') || 'null')
@@ -12,11 +15,8 @@ export default function ChangePasswordPage({ onPasswordChanged }) {
   const token = localStorage.getItem('apremiya_member_token')
 
   const handleClose = () => {
-    localStorage.removeItem('apremiya_member_user')
-    localStorage.removeItem('apremiya_member_token')
-    window.location.hash = ''
-    window.location.pathname = '/'
-    window.location.reload()
+    clearMemberSession()
+    navigate('/', { replace: true })
   }
 
   return (
@@ -30,8 +30,7 @@ export default function ChangePasswordPage({ onPasswordChanged }) {
           if (onPasswordChanged) {
             onPasswordChanged(member, fullToken)
           } else {
-            window.location.hash = ''
-            window.location.reload()
+            navigate('/matches', { replace: true })
           }
         }}
         isMandatory={true}

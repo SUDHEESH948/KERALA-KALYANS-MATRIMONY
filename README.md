@@ -36,24 +36,39 @@ Open `http://localhost:5173`. Check the backend at `http://localhost:5000/api/he
 
 ### Candidate card OCR
 
-From the repository root, start the Python service in a separate PowerShell terminal.
+From the repository root, start the Python OCR service in a separate PowerShell terminal:
 
 ```powershell
 python -m venv python/.venv
 & .\python\.venv\Scripts\python.exe -m pip install -r python/requirements.txt
+$env:OCR_HOST = "127.0.0.1"
+$env:OCR_PORT = "5003"
 & .\python\.venv\Scripts\python.exe python/app.py
 ```
 
-Check `http://127.0.0.1:5001/health` before uploading a card. The first extraction may download EasyOCR model files.
+Check `http://127.0.0.1:5003/health` before uploading a card. The first extraction may download EasyOCR model files.
 
-The Node backend defaults to `http://127.0.0.1:5001`. When Node and Python run on separate hosts, deploy the Python app behind a private endpoint and set `OCR_SERVICE_URL` on the Node backend to that endpoint. The Python service listens on loopback by default. Use `OCR_HOST` and `OCR_PORT` to configure its bind address and port when needed.
+Set `OCR_SERVICE_URL` in `matrimonybackend/.env` (or in the backend process environment):
+- Same host: `OCR_SERVICE_URL=http://127.0.0.1:5003`
+- Docker / separate container or host: `OCR_SERVICE_URL=http://<ocr-service-host>:5001` (using `python/Dockerfile`, which exposes port `5001`)
 
-### Deploy OCR on Render
+### Starting and restarting the backend
 
-1. Create a **Private Service** from this repository in the same Render workspace and region as the Node web service.
-2. Choose **Docker**, set **Root Directory** to `python`, and use `./Dockerfile`. The image bundles the EasyOCR models and listens on port `5001`.
-3. Open the OCR service's **Connect** menu and copy its internal hostname. In the **Node web service** environment, set `OCR_SERVICE_URL=http://<internal-hostname>:5001` and redeploy. If the Connect menu includes a port, use it once.
-4. Retry **Extract Details** in the deployed admin panel after both services are live.
+The backend loads `matrimonybackend/.env` at startup. Whenever you change `OCR_SERVICE_URL` or other environment variables, restart the backend process so the new configuration takes effect:
+
+```sh
+cd matrimonybackend
+npm start
+```
+
+For local development with auto-reload:
+
+```sh
+cd matrimonybackend
+npm run dev
+```
+
+Verify the backend health endpoint at `http://localhost:5000/api/health` (`ocrConfigured: true`) and check the startup log for `OCR Service:`.
 
 ## Membership access
 

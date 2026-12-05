@@ -19,25 +19,34 @@ export async function extractCandidateCard(req, res) {
   form.append('image', new Blob([buffer], { type: mimetype }), isJpeg ? 'card.jpg' : 'card.png')
 
   const ocrServiceUrl = process.env.OCR_SERVICE_URL?.trim()
-  if (process.env.RENDER === 'true' && !ocrServiceUrl) {
-    return res.status(503).json({ error: 'Configure OCR_SERVICE_URL on the Render backend to enable card extraction.' })
+  if (!ocrServiceUrl) {
+    return res.status(503).json({ error: 'Configure OCR_SERVICE_URL on the backend to enable card extraction.' })
+  }
+
+  let extractUrl
+  try {
+    extractUrl = new URL('/extract', ocrServiceUrl)
+  } catch {
+    return res.status(500).json({ error: 'Invalid OCR_SERVICE_URL configuration on the backend.' })
   }
 
   try {
-    const baseUrl = ocrServiceUrl || 'http://127.0.0.1:5001'
-    const response = await fetch(new URL('/extract', baseUrl), {
+    const response = await fetch(extractUrl, {
       method: 'POST',
       body: form,
       signal: AbortSignal.timeout(120_000)
     })
-    const result = await response.json()
+    const result = await response.json().catch(() => ({}))
     if (response.status >= 500) {
-      return res.status(502).json({ error: 'The OCR service could not process this card.' })
+      return res.status(502).json({ error: result.error || 'The OCR service could not process this card.' })
     }
-    if (!response.ok) return res.status(response.status).json({ error: result.error })
+    if (!response.ok) return res.status(response.status).json({ error: result.error || 'The OCR service rejected the card.' })
     return res.json(result)
-  } catch {
-    return res.status(502).json({ error: 'Unable to reach the OCR service. Check that it is running.' })
+  } catch (err) {
+    const message = err?.name === 'TimeoutError'
+      ? 'OCR service timed out.'
+      : 'Unable to reach the OCR service. Check that it is running.'
+    return res.status(502).json({ error: message })
   }
 }
 

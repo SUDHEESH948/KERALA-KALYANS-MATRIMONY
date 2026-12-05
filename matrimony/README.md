@@ -4,15 +4,9 @@ See the [project README](../README.md) for local setup, membership limits, and p
 
 ## API configuration
 
-For a Vercel frontend and a separately hosted backend, set the Vercel project's
-Production environment variable `VITE_API_BASE` to the backend's public HTTPS
-base URL, including the `/api` suffix (for example, `https://api.example.com/api`).
-Check that the backend responds at `/api/health`, then redeploy the frontend.
-Vite reads the variable at build time.
+For a separately hosted frontend and backend, set the build-time environment variable `VITE_API_BASE` to the backend's public HTTPS base URL, including the `/api` suffix (for example, `https://api.example.com/api`). Check that the backend responds at `/api/health`, then rebuild and redeploy the frontend. Vite reads the variable at build time.
 
-Without that variable, production builds use
-`https://kerala-kalyans-matrimony.onrender.com/api`. The local Vite dev server
-defaults to `http://localhost:5000/api`.
+Without that variable, builds use `/api` (which routes through your reverse proxy in production, or the Vite dev server proxy to `http://127.0.0.1:5000` in local development).
 
 ## Admin fonts
 

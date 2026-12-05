@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Heart, X, LogIn, Mail, Lock, Eye, EyeOff, AlertCircle, Clock, ShieldX } from 'lucide-react'
 import { API_BASE } from '../config/api'
@@ -10,6 +11,7 @@ export default function MemberLoginModal({
   onOpenRegister,
   onRequireChangePassword
 }) {
+  const navigate = useNavigate()
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -18,20 +20,14 @@ export default function MemberLoginModal({
   const [isRejected, setIsRejected] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
 
-  // Listen to URL hash or params e.g. #login?email=user@test.com
+  // Listen to URL search params e.g. /login?email=user@test.com
   useEffect(() => {
     if (isOpen) {
-      const hash = window.location.hash
       const search = window.location.search
-      let emailParam = ''
-      if (hash.includes('email=')) {
-        emailParam = hash.split('email=')[1]?.split('&')[0]
-      } else if (search.includes('email=')) {
-        const params = new URLSearchParams(search)
-        emailParam = params.get('email') || ''
-      }
+      const params = new URLSearchParams(search)
+      const emailParam = params.get('email') || ''
       if (emailParam) {
-        setIdentifier(decodeURIComponent(emailParam))
+        setIdentifier(emailParam)
       }
       setErrorMessage('')
       setIsPendingApproval(false)
@@ -89,7 +85,7 @@ export default function MemberLoginModal({
             member: data.member
           })
         } else {
-          window.location.hash = '#change-password'
+          navigate('/change-password', { replace: true })
         }
         onClose()
         return

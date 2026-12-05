@@ -41,9 +41,7 @@ export default function ChangePasswordModal({
     } else {
       localStorage.removeItem('apremiya_member_user')
       localStorage.removeItem('apremiya_member_token')
-      window.location.hash = ''
-      window.location.pathname = '/'
-      window.location.reload()
+      window.location.assign('/')
     }
   }
 

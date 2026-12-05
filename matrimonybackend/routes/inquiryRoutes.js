@@ -5,12 +5,13 @@ import {
   updateInquiryStatus,
   deleteInquiry
 } from '../controllers/inquiryController.js'
+import { requireSignedAdmin } from '../middleware/auth.js'
 
 const router = express.Router()
 
-router.get('/', getInquiries)
+router.get('/', requireSignedAdmin, getInquiries)
 router.post('/', createInquiry)
-router.patch('/:id/status', updateInquiryStatus)
-router.delete('/:id', deleteInquiry)
+router.patch('/:id/status', requireSignedAdmin, updateInquiryStatus)
+router.delete('/:id', requireSignedAdmin, deleteInquiry)
 
 export default router

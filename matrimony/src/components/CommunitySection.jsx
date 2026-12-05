@@ -11,11 +11,6 @@ const categories = [
     image: "/christian-wedding.webp",
     alt: "Christian wedding couple",
   },
-  {
-    title: "NRI Matrimony",
-    image: "/nri-matrimony.webp",
-    alt: "NRI wedding couple",
-  },
 ];
 
 export default function CommunitySection() {

@@ -42,7 +42,7 @@ function resolvePythonExecutable(pythonDir) {
  * external OCR_SERVICE_URL is configured. Returns a cleanup callback.
  */
 export function startOcrService() {
-  if (process.env.RENDER === 'true' || process.env.OCR_SERVICE_URL?.trim()) {
+  if (process.env.OCR_SERVICE_URL?.trim()) {
     return () => {}
   }
 

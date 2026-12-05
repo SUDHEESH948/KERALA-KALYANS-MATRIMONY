@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Heart,
   ShieldCheck,
@@ -32,6 +33,7 @@ import MemberCartDrawer from '../components/MemberCartDrawer'
 import SafeAvatar from '../components/SafeAvatar'
 
 export default function MemberMatchesPage({ currentMember, onLogout, onNavigateHome, onViewProfile }) {
+  const navigate = useNavigate()
   const [profiles, setProfiles] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
@@ -380,7 +382,7 @@ export default function MemberMatchesPage({ currentMember, onLogout, onNavigateH
               type="button"
               onClick={() => {
                 if (currentMember?.id) {
-                  window.location.hash = `#profile/${currentMember.id}`
+                  navigate(`/profile/${currentMember.id}`)
                 }
               }}
               className="flex items-center gap-2.5 bg-white hover:bg-[#FAF7F1] p-1.5 lg:pl-2 lg:pr-3.5 rounded-full border border-[#eadfce] hover:border-[#701C35]/50 shadow-xs cursor-pointer text-left group"
@@ -678,7 +680,7 @@ export default function MemberMatchesPage({ currentMember, onLogout, onNavigateH
                   <div
                     onClick={() => {
                       if (onViewProfile) onViewProfile(p.id)
-                      else window.location.hash = `#profile/${p.id}`
+                      else navigate(`/profile/${p.id}`)
                     }}
                     className="group/photo relative h-52 w-full shrink-0 cursor-pointer overflow-hidden bg-gray-100 sm:h-56 lg:h-64"
                     title="Click to view full separate profile page"
@@ -837,7 +839,7 @@ export default function MemberMatchesPage({ currentMember, onLogout, onNavigateH
                         type="button"
                         onClick={() => {
                           if (onViewProfile) onViewProfile(p.id)
-                          else window.location.hash = `#profile/${p.id}`
+                          else navigate(`/profile/${p.id}`)
                         }}
                         className="w-full py-2.5 px-2 rounded-xl border border-[#701C35] bg-white hover:bg-[#701C35] text-[#701C35] hover:text-white font-bold text-xs flex items-center justify-center gap-1.5 motion-safe:transition-transform motion-safe:duration-200 cursor-pointer shadow-2xs hover:shadow-xs active:scale-95"
                         title="View Full Profile Details"
@@ -1055,7 +1057,7 @@ export default function MemberMatchesPage({ currentMember, onLogout, onNavigateH
         onClearCart={handleClearCart}
         onViewProfile={(id) => {
           if (onViewProfile) onViewProfile(id)
-          else window.location.hash = `#profile/${id}`
+          else navigate(`/profile/${id}`)
         }}
         currentMember={currentMember}
       />

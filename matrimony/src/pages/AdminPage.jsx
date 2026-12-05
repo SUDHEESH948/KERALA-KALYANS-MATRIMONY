@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import {
   ShieldCheck,
   Heart,
@@ -58,7 +59,10 @@ function sessionExpiresAt(token) {
   }
 }
 
-export default function AdminPage({ onExit }) {
+export default function AdminPage({ activeTab = "profiles" }) {
+  const navigate = useNavigate();
+  const outletContext = useOutletContext() || {};
+  const { setBadgeCounts, registerContactOpener } = outletContext;
   const [contactOpen, setContactOpen] = useState(false);
   useEffect(() => {
     if (!gothamStylesheet) return;
@@ -73,22 +77,13 @@ export default function AdminPage({ onExit }) {
   const [token, setToken] = useState(
     () => localStorage.getItem("apremiya_admin_token") || "",
   );
-  const [adminUser, setAdminUser] = useState(() => {
+  const [, setAdminUser] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem("apremiya_admin_user") || "null");
     } catch {
       return null;
     }
   });
-
-  // Login form state
-  const [loginEmail, setLoginEmail] = useState("");
-  const [loginPassword, setLoginPassword] = useState("");
-  const [loginError, setLoginError] = useState("");
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
-
-  // Dashboard tab state
-  const [activeTab, setActiveTab] = useState("profiles");
 
   // Data state
   const [stats, setStats] = useState(null);
@@ -138,50 +133,9 @@ export default function AdminPage({ onExit }) {
     setTimeout(() => setToast(null), 3500);
   };
 
-  const signIn = async (email, password) => {
-    const res = await fetch(`${API_BASE}/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok && data?.error) throw new Error(data.error);
-    if (!res.ok || !data?.token || !data?.admin) {
-      throw new Error("The sign-in service is unavailable. Please try again later.");
-    }
-
-    localStorage.setItem("apremiya_admin_token", data.token);
-    localStorage.setItem("apremiya_admin_user", JSON.stringify(data.admin));
-    setToken(data.token);
-    setAdminUser(data.admin);
-  };
-
-  const handleLogin = async (e) => {
-    e.preventDefault();
-    setLoginError("");
-    setIsLoggingIn(true);
-    try {
-      await signIn(loginEmail, loginPassword);
-      addNotification(
-        "Welcome Back",
-        "Administrator session authenticated successfully.",
-        "verified",
-      );
-    } catch (err) {
-      setLoginError(
-        err instanceof TypeError
-          ? "Could not reach the sign-in service. Please try again later."
-          : err.message,
-      );
-    } finally {
-      setIsLoggingIn(false);
-    }
-  };
-
   const clearSession = useCallback((message) => {
     setToken("");
     setAdminUser(null);
-    setLoginPassword("");
     setContactOpen(false);
     setEditingProfile(null);
     setConfirmModal(null);
@@ -189,8 +143,11 @@ export default function AdminPage({ onExit }) {
     setProfiles([]);
     setInquiries([]);
     setHappyCouples([]);
-    setLoginError(message);
-  }, []);
+    navigate("/admin/login", {
+      replace: true,
+      state: message ? { sessionMessage: message } : undefined,
+    });
+  }, [navigate]);
 
   const endSession = useCallback((message) => {
     if (localStorage.getItem("apremiya_admin_token") !== token) return;
@@ -238,6 +195,18 @@ export default function AdminPage({ onExit }) {
     return response;
   };
 
+  useEffect(() => {
+    registerContactOpener?.(() => setContactOpen(true));
+  }, [registerContactOpener]);
+
+  useEffect(() => {
+    setBadgeCounts?.({
+      profiles: profiles.length,
+      inquiries: inquiries.filter((i) => i.status === "New").length,
+      happyCouples: happyCouples.length,
+    });
+  }, [profiles.length, inquiries, happyCouples.length, setBadgeCounts]);
+
   // Fetch all data (with silent background auto-refresh & real-time notification detection)
   const fetchData = async (isSilent = false) => {
     if (!token) return;
@@ -248,7 +217,9 @@ export default function AdminPage({ onExit }) {
         fetchAsAdmin(`${API_BASE}/profiles/admin`, {
           headers: { Authorization: `Bearer ${token}` },
         }),
-        fetch(`${API_BASE}/inquiries`),
+        fetchAsAdmin(`${API_BASE}/inquiries`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
         fetch(`${API_BASE}/happy-couples`),
       ]);
       if (resProfiles.status === 401 || resProfiles.status === 403 ||
@@ -531,9 +502,12 @@ export default function AdminPage({ onExit }) {
   // Update Inquiry Status
   const handleInquiryStatus = async (id, status) => {
     try {
-      const res = await fetch(`${API_BASE}/inquiries/${id}/status`, {
+      const res = await fetchAsAdmin(`${API_BASE}/inquiries/${id}/status`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({ status }),
       });
       if (res.ok) {
@@ -561,8 +535,9 @@ export default function AdminPage({ onExit }) {
       onConfirm: async () => {
         setConfirmModal(null);
         try {
-          const res = await fetch(`${API_BASE}/inquiries/${id}`, {
+          const res = await fetchAsAdmin(`${API_BASE}/inquiries/${id}`, {
             method: "DELETE",
+            headers: { Authorization: `Bearer ${token}` },
           });
           if (res.ok) {
             setInquiries((prev) => prev.filter((i) => i.id !== id));
@@ -583,9 +558,12 @@ export default function AdminPage({ onExit }) {
   const handleSaveStats = async (e) => {
     e.preventDefault();
     try {
-      const res = await fetch(`${API_BASE}/stats`, {
+      const res = await fetchAsAdmin(`${API_BASE}/stats`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify(editStats),
       });
       if (res.ok) {
@@ -642,227 +620,8 @@ export default function AdminPage({ onExit }) {
 
   // ----------------------------------------------------
   // LOGIN SCREEN
-  // ----------------------------------------------------
-  if (!token) {
-    return (
-      <div className="min-h-screen bg-[var(--admin-surface)] flex flex-col justify-center items-center p-4 admin-page">
-        <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-[var(--admin-border)] p-5 sm:p-8">
-          <div className="text-center mb-6">
-            <img
-              src="/kerala-kalyan-logo.webp"
-              alt="Kerala Kalyans Matrimony"
-              className="h-12 w-auto mx-auto object-contain mb-3"
-            />
-            <h1 className="text-2xl sm:text-3xl text-[var(--admin-gold-ink)]">
-              Kerala Kalyans Admin
-            </h1>
-            <p className="text-xs tracking-[2px] font-semibold text-[var(--admin-gold-text)] mt-1">
-              PORTAL CONTROL PANEL
-            </p>
-          </div>
-
-          {loginError && (
-            <div className="mb-4 rounded-lg bg-[var(--admin-surface)] border border-[var(--admin-border)] p-3 text-xs text-[var(--admin-gold-text)] flex items-center gap-2">
-              <AlertCircle size={16} className="flex-shrink-0" />
-              <span>{loginError}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs text-[var(--admin-gold-ink)] mb-1">
-                Admin Email
-              </label>
-              <input
-                type="email"
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                required
-                className="w-full px-3.5 py-2.5 rounded-lg border border-[var(--admin-border)] text-sm focus:outline-none focus:border-[var(--admin-gold-ink)] focus:ring-1 focus:ring-[var(--admin-gold-ink)]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-[var(--admin-gold-ink)] mb-1">
-                Password
-              </label>
-              <input
-                type="password"
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-                required
-                className="w-full px-3.5 py-2.5 rounded-lg border border-[var(--admin-border)] text-sm focus:outline-none focus:border-[var(--admin-gold-ink)] focus:ring-1 focus:ring-[var(--admin-gold-ink)]"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={isLoggingIn}
-              className="w-full mt-2 py-3 rounded-lg bg-[var(--admin-gold)] hover:bg-[var(--admin-gold-hover)] text-[var(--admin-gold-ink)] font-semibold text-sm transition shadow-md cursor-pointer disabled:opacity-50"
-            >
-              {isLoggingIn
-                ? "Verifying Credentials..."
-                : "Sign In to Admin Panel"}
-            </button>
-          </form>
-
-          <div className="mt-6 pt-5 border-t border-[var(--admin-border)] flex items-center justify-end text-xs">
-            {onExit && (
-              <button
-                onClick={onExit}
-                className="text-[var(--admin-gold-ink)] hover:underline flex items-center gap-1 font-semibold cursor-pointer"
-              >
-                <ArrowLeft size={14} /> Back to Site
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // ----------------------------------------------------
-  // MAIN ADMIN DASHBOARD
-  // ----------------------------------------------------
   return (
-    <div className="min-h-screen bg-[var(--admin-canvas)] text-[var(--admin-gold-ink)] admin-page">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-40 border-b border-[var(--admin-border)] bg-white text-[var(--admin-gold-ink)] shadow-sm">
-        <div className="mx-auto max-w-[1400px] px-2.5 sm:px-6 py-2.5 sm:py-3.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <img
-              src="/kerala-kalyan-logo.webp"
-              alt="Kerala Kalyans Matrimony"
-              className="h-8 sm:h-9 w-auto object-contain bg-white rounded-md p-1 flex-shrink-0"
-            />
-            <div className="min-w-0">
-              <h2 className="text-base sm:text-xl leading-tight truncate">
-                Kerala Kalyans
-              </h2>
-              <p className="text-[10px] sm:text-[11px] tracking-[1.5px] sm:tracking-[2px] text-[var(--admin-gold-text)] font-semibold truncate">
-                ADMIN CONSOLE
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-3 text-xs flex-shrink-0">
-            <div className="hidden md:block text-right">
-              <p className="font-semibold truncate max-w-[120px]">
-                {adminUser?.name || "Administrator"}
-              </p>
-              <p className="text-[12px] text-[var(--admin-gold-text)] truncate max-w-[120px]">
-                {adminUser?.email}
-              </p>
-            </div>
-
-            {/* Notification Bell Button */}
-            <button
-              onClick={() => setActiveTab("notifications")}
-              className={`relative flex items-center gap-1 px-2.5 py-1.5 rounded-md transition cursor-pointer font-semibold ${
-                activeTab === "notifications"
-                  ? "bg-[var(--admin-gold)] text-[var(--admin-gold-ink)]"
-                  : "bg-[var(--admin-surface)] hover:bg-[var(--admin-gold-light)] text-[var(--admin-gold-ink)]"
-              }`}
-              title="Notifications Center"
-            >
-              <Bell size={15} />
-              <span className="hidden md:inline">Notifications</span>
-              {unreadCount > 0 && (
-                <span className="flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-[var(--admin-gold-strong)] text-[11px] font-bold text-white shadow-xs animate-pulse">
-                  {unreadCount}
-                </span>
-              )}
-            </button>
-
-            {onExit && (
-              <button
-                onClick={onExit}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[var(--admin-surface)] hover:bg-[var(--admin-gold-light)] transition cursor-pointer font-semibold"
-                aria-label="View main website"
-                title="View Main Website"
-              >
-                <ArrowLeft size={13} />
-                <span className="hidden sm:inline">Site</span>
-              </button>
-            )}
-
-            <button
-              onClick={() => endSession("")}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[var(--admin-gold-strong)] hover:bg-[var(--admin-gold-strong-hover)] text-white transition cursor-pointer font-semibold"
-              aria-label="Sign out"
-              title="Sign Out"
-            >
-              <LogOut size={13} />
-              <span className="hidden sm:inline">Logout</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Container */}
-      <div className="mx-auto max-w-[1400px] px-2.5 sm:px-6 py-4 sm:py-6">
-        {/* Navigation Tabs */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 border-b border-[var(--admin-border)] pb-4">
-          <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center">
-            {[
-              { id: "profiles", label: "Profiles", count: profiles.length },
-              { id: "whatsapp", label: "WhatsApp Follow-ups" },
-              {
-                id: "inquiries",
-                label: "Leads",
-                count: inquiries.filter((i) => i.status === "New").length,
-                isBadge: true,
-              },
-              {
-                id: "notifications",
-                label: "Notifications",
-                count: unreadCount,
-                isBadge: true,
-              },
-              { id: "settings", label: "Stats Control" },
-              {
-                id: "happy-couples",
-                label: "Happy Couples",
-                count: happyCouples.length,
-              },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                aria-pressed={activeTab === tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`admin-tab last:odd:col-span-2 min-h-11 min-w-0 px-2 py-2 sm:min-h-0 sm:whitespace-nowrap sm:px-3 sm:py-1.5 rounded-lg text-xs transition cursor-pointer flex items-center justify-center gap-1.5 ${
-                  activeTab === tab.id
-                    ? "bg-[var(--admin-gold-strong)] text-white shadow-md"
-                    : "bg-white text-[var(--admin-gold-text)] hover:bg-[var(--admin-surface)] border border-[var(--admin-border)]"
-                }`}
-              >
-                <span className="min-w-0 text-center wrap-anywhere">{tab.label}</span>
-                {tab.count !== undefined && (
-                  <span
-                    className={`shrink-0 text-[11px] px-1.5 py-0.2 rounded-full font-bold ${
-                      activeTab === tab.id
-                        ? "bg-white/25 text-white"
-                        : tab.isBadge && tab.count > 0
-                          ? "bg-[var(--admin-gold-strong)] text-white"
-                          : "bg-[var(--admin-surface)] text-[var(--admin-gold-ink)]"
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                )}
-              </button>
-            ))}
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              onClick={() => setContactOpen(true)}
-              className="admin-tab last:odd:col-span-2 min-h-11 rounded-lg border border-[var(--admin-border)] bg-white px-2 py-2 text-xs text-[var(--admin-gold-text)] transition hover:bg-[var(--admin-surface)] sm:min-h-0 sm:px-3 sm:py-1.5"
-            >
-              Contact
-            </button>
-          </div>
-        </div>
-
+    <>
         {contactOpen && <AdminContactDialog token={token} onSessionEnded={expireSession} onClose={() => setContactOpen(false)} />}
 
         {activeTab === "whatsapp" && (
@@ -1220,7 +979,7 @@ export default function AdminPage({ onExit }) {
                             <div className="flex flex-wrap items-center gap-1.5 lg:justify-end">
                               <button
                                 onClick={() => {
-                                  window.location.hash = `#profile/${p.id}`;
+                                  navigate(`/profile/${p.id}`);
                                 }}
                                 className="p-2.5 lg:p-1.5 rounded text-[var(--admin-gold-text)] hover:text-[var(--admin-gold-ink)] hover:bg-[var(--admin-gold)]/15 transition cursor-pointer flex items-center gap-1"
                                 title="View Complete Profile"
@@ -1517,8 +1276,10 @@ export default function AdminPage({ onExit }) {
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   markNotificationAsRead(notif.id);
-                                  if (notif.action.tab)
-                                    setActiveTab(notif.action.tab);
+                                  if (notif.action.tab) {
+                                    const targetTab = notif.action.tab === "profiles" ? "dashboard" : notif.action.tab;
+                                    navigate(`/admin/${targetTab}`);
+                                  }
                                   if (notif.action.search)
                                     setSearchQuery(notif.action.search);
                                 }}
@@ -1651,7 +1412,6 @@ export default function AdminPage({ onExit }) {
             showToast={showToast}
           />
         )}
-      </div>
 
       {/* Candidate card upload */}
       {bulkUploadOpen && (
@@ -2306,6 +2066,6 @@ export default function AdminPage({ onExit }) {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }
