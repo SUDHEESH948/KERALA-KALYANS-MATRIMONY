@@ -44,13 +44,30 @@ app.use('/api/happy-couples', happyCoupleRoutes)
 app.post('/api/admin/clean-dummy-data', requireSignedAdmin, purgeDummyData)
 
 // Health Check
-app.get('/api/health', (req, res) => {
-  const ocrConfigured = Boolean(process.env.OCR_SERVICE_URL?.trim())
+app.get('/api/health', async (req, res) => {
+  const ocrUrl = process.env.OCR_SERVICE_URL?.trim()
+  let ocrStatus = ocrUrl ? 'unreachable' : 'not_configured'
+  let ocrModelLoaded = false
+  if (ocrUrl) {
+    try {
+      const healthUrl = new URL('/health', ocrUrl)
+      const ocrRes = await fetch(healthUrl, { signal: AbortSignal.timeout(2_000) })
+      if (ocrRes.ok) {
+        const body = await ocrRes.json().catch(() => ({}))
+        ocrStatus = 'reachable'
+        ocrModelLoaded = Boolean(body?.modelLoaded)
+      }
+    } catch {
+      ocrStatus = 'unreachable'
+    }
+  }
   res.json({
     status: 'online',
     database: mongoose.connection.readyState === 1 ? 'connected (MongoDB Atlas)' : 'disconnected',
     service: 'Kerala Kalyans Matrimony API Server',
-    ocrConfigured,
+    ocrConfigured: Boolean(ocrUrl),
+    ocrStatus,
+    ocrModelLoaded,
     uptime: process.uptime(),
     timestamp: new Date().toISOString()
   })

@@ -17,6 +17,111 @@ const fields = [
 
 const defaultCrop = { left: 0, top: 32, right: 30, bottom: 73 };
 const MAX_STORED_PHOTO_BYTES = 5_000;
+const MAX_UPLOAD_CARD_BYTES = 1_000_000;
+const MAX_RAW_SELECT_BYTES = 15_000_000;
+const EXTRACTION_TIMEOUT_MS = 30_000;
+
+function canvasToJpegBlob(canvas, quality) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("Image compression failed."))),
+      "image/jpeg",
+      quality
+    );
+  });
+}
+
+async function compressCardForOcr(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+
+    const maxDim = Math.max(image.naturalWidth, image.naturalHeight);
+    if (file.size <= MAX_UPLOAD_CARD_BYTES && maxDim <= 1600) {
+      return file;
+    }
+
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) throw new Error("Image compression is unavailable in this browser.");
+
+    for (const targetEdge of [1600, 1280]) {
+      const scale = Math.min(1, targetEdge / maxDim);
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+      for (const quality of [0.9, 0.82, 0.74, 0.65, 0.55]) {
+        const blob = await canvasToJpegBlob(canvas, quality);
+        if (blob.size <= MAX_UPLOAD_CARD_BYTES) {
+          return new File([blob], "card.jpg", { type: "image/jpeg" });
+        }
+      }
+    }
+    throw new Error("Unable to compress the card image below 1 MB.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function parseJsonResponse(text, status) {
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    throw new Error(
+      `Unexpected server response (HTTP ${status}). Check that the backend API and OCR service are reachable.`
+    );
+  }
+}
+
+function postCardExtract({ url, token, formData, onUploadComplete, onRegisterRequest }) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    onRegisterRequest(xhr);
+    xhr.open("POST", url);
+    xhr.timeout = EXTRACTION_TIMEOUT_MS;
+    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+
+    xhr.upload.onload = () => {
+      onUploadComplete();
+    };
+
+    xhr.onload = () => {
+      try {
+        const result = parseJsonResponse(xhr.responseText, xhr.status);
+        if (xhr.status < 200 || xhr.status >= 300) {
+          reject(new Error(result.error || "Unable to process the candidate card."));
+          return;
+        }
+        resolve(result);
+      } catch (err) {
+        reject(err);
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(new Error("Network error while extracting candidate details. Please retry."));
+    };
+
+    xhr.ontimeout = () => {
+      reject(new Error("Extraction timed out after 30 seconds. Please retry or enter details manually."));
+    };
+
+    xhr.onabort = () => {
+      const abortErr = new Error("Extraction cancelled.");
+      abortErr.name = "AbortError";
+      reject(abortErr);
+    };
+
+    xhr.send(formData);
+  });
+}
 
 async function compressPhotoForSave(photo) {
   const image = new Image();
@@ -160,7 +265,25 @@ export default function AdminBulkUploadModal({ token, onClose, onImportSuccess }
   const [crop, setCrop] = useState(defaultCrop);
   const [adjustingPhoto, setAdjustingPhoto] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState("");
   const [error, setError] = useState("");
+  const inFlightRef = useRef(false);
+  const activeRequestRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      activeRequestRef.current?.abort();
+    };
+  }, []);
+
+  function handleCancel() {
+    activeRequestRef.current?.abort();
+    activeRequestRef.current = null;
+    inFlightRef.current = false;
+    setBusy(false);
+    setStage("");
+    onClose();
+  }
 
   function selectFile(image) {
     if (busy || !image) return;
@@ -170,46 +293,86 @@ export default function AdminBulkUploadModal({ token, onClose, onImportSuccess }
     setCrop(defaultCrop);
     setAdjustingPhoto(false);
     setError("");
-    if (!["image/jpeg", "image/png"].includes(image.type) || image.size > 1_000_000) {
-      setError("Select a JPEG or PNG image up to 1 MB.");
+    if (!["image/jpeg", "image/png"].includes(image.type) || image.size > MAX_RAW_SELECT_BYTES) {
+      setError("Select a JPEG or PNG image up to 15 MB.");
       return;
     }
     setFile(image);
   }
 
-  async function submit(event) {
-    event.preventDefault();
-    if (!file || busy || adjustingPhoto || (details && !photo)) return;
+  async function runExtraction() {
+    if (!file || inFlightRef.current || adjustingPhoto) return;
+    inFlightRef.current = true;
     setBusy(true);
     setError("");
     try {
-      const headers = { Authorization: `Bearer ${token}` };
+      setStage("Compressing image...");
+      const compressedFile = await compressCardForOcr(file);
+      if (!inFlightRef.current) return;
+
       const form = new FormData();
-      form.append("image", file);
-      const body = details
-        ? JSON.stringify({ ...details, photo: await compressPhotoForSave(photo) })
-        : form;
-      const response = await fetch(`${API_BASE}/profiles/${details ? "card-save" : "card-extract"}`, {
-        method: "POST",
-        headers: details ? { ...headers, "Content-Type": "application/json" } : headers,
-        body,
+      form.append("image", compressedFile);
+      setStage("Uploading image...");
+      const result = await postCardExtract({
+        url: `${API_BASE}/profiles/card-extract`,
+        token,
+        formData: form,
+        onUploadComplete: () => setStage("Extracting candidate details..."),
+        onRegisterRequest: (xhr) => {
+          activeRequestRef.current = xhr;
+        },
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Unable to process the candidate card.");
-      if (details) {
-        onImportSuccess();
-        onClose();
-      } else {
-        setPhoto(`data:${result.photo.mimeType};base64,${result.photo.base64}`);
-        setDetails({
-          ...Object.fromEntries(fields.map(([key, , source]) => [key, result.data[source] ?? ""])),
-          gender: "",
-        });
+
+      setStage("Preparing preview...");
+      setPhoto(`data:${result.photo.mimeType};base64,${result.photo.base64}`);
+      setDetails({
+        ...Object.fromEntries(fields.map(([key, , source]) => [key, result.data[source] ?? ""])),
+        gender: "",
+      });
+    } catch (err) {
+      if (err?.name !== "AbortError") {
+        setError(err.message || "Unable to process the candidate card.");
       }
+    } finally {
+      activeRequestRef.current = null;
+      inFlightRef.current = false;
+      setBusy(false);
+      setStage("");
+    }
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (!file || inFlightRef.current || adjustingPhoto) return;
+    if (!details) {
+      await runExtraction();
+      return;
+    }
+    if (!photo) return;
+    inFlightRef.current = true;
+    setBusy(true);
+    setStage("Saving candidate profile...");
+    setError("");
+    try {
+      const response = await fetch(`${API_BASE}/profiles/card-save`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ ...details, photo: await compressPhotoForSave(photo) }),
+      });
+      const responseText = await response.text();
+      const result = parseJsonResponse(responseText, response.status);
+      if (!response.ok) throw new Error(result.error || "Unable to process the candidate card.");
+      onImportSuccess();
+      onClose();
     } catch (err) {
       setError(err.message || "Unable to process the candidate card.");
     } finally {
+      inFlightRef.current = false;
       setBusy(false);
+      setStage("");
     }
   }
 
@@ -234,7 +397,7 @@ export default function AdminBulkUploadModal({ token, onClose, onImportSuccess }
           <h2 id={titleId} className="text-xl font-bold text-[var(--admin-gold-ink)]">
             Upload Candidate Card
           </h2>
-          <button type="button" aria-label="Close" onClick={onClose} disabled={busy} className="rounded-lg p-2 disabled:opacity-50">
+          <button type="button" aria-label="Close" onClick={handleCancel} className="rounded-lg p-2">
             <X size={20} />
           </button>
         </header>
@@ -250,7 +413,7 @@ export default function AdminBulkUploadModal({ token, onClose, onImportSuccess }
             >
               <ImageUp size={28} className="text-[var(--admin-gold-text)]" />
               <span className="break-all font-semibold">{file?.name || "Drop a card image or browse files"}</span>
-              <span className="text-sm text-slate-600">{file ? "Choose a different image" : "JPEG or PNG, up to 1 MB"}</span>
+              <span className="text-sm text-slate-600">{file ? "Choose a different image" : "JPEG or PNG, automatically compressed to 1 MB"}</span>
               <input
                 type="file"
                 accept="image/jpeg,image/png"
@@ -318,10 +481,15 @@ export default function AdminBulkUploadModal({ token, onClose, onImportSuccess }
                 </div>
               </div>
             )}
+            {busy && stage && (
+              <p role="status" aria-live="polite" className="rounded-lg bg-slate-50 p-3 text-sm font-medium text-slate-700">
+                {stage}
+              </p>
+            )}
             {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
           </fieldset>
           <footer className="flex flex-wrap justify-end gap-2 border-t border-[var(--admin-border)] p-4">
-            <button type="button" onClick={onClose} disabled={busy} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">
+            <button type="button" onClick={handleCancel} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold">
               Cancel
             </button>
             {file && !details && (
@@ -329,9 +497,16 @@ export default function AdminBulkUploadModal({ token, onClose, onImportSuccess }
                 Enter details manually
               </button>
             )}
-            <button type="submit" disabled={!file || busy || adjustingPhoto || (details && !photo)} className="rounded-lg bg-[var(--admin-gold-strong)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-              {details ? (busy ? "Saving..." : "Approve & Save") : (busy ? "Extracting..." : "Extract Details")}
-            </button>
+            {file && !details && error && !busy && (
+              <button type="button" onClick={runExtraction} className="rounded-lg bg-[var(--admin-gold-strong)] px-4 py-2 text-sm font-semibold text-white">
+                Retry
+              </button>
+            )}
+            {(!file || details || !error || busy) && (
+              <button type="submit" disabled={!file || busy || adjustingPhoto || (details && !photo)} className="rounded-lg bg-[var(--admin-gold-strong)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                {details ? (busy ? "Saving..." : "Approve & Save") : (busy ? (stage || "Extracting...") : "Extract Details")}
+              </button>
+            )}
           </footer>
         </form>
       </section>

@@ -3,9 +3,11 @@ import Profile from '../models/Profile.js'
 
 const JPEG_PREFIX = 'data:image/jpeg;base64,'
 const MAX_STORED_PHOTO_BYTES = 5_000
+const OCR_TIMEOUT_MS = 30_000
 const optionalFields = ['height', 'religion', 'caste', 'star', 'fatherName', 'education', 'district']
 
 export async function extractCandidateCard(req, res) {
+  const requestStartMs = Date.now()
   if (!req.file) return res.status(400).json({ error: 'Select a JPEG or PNG card.' })
 
   const { buffer, mimetype } = req.file
@@ -30,23 +32,50 @@ export async function extractCandidateCard(req, res) {
     return res.status(500).json({ error: 'Invalid OCR_SERVICE_URL configuration on the backend.' })
   }
 
+  const clientAbort = new AbortController()
+  const onClose = () => {
+    if (!res.writableEnded) {
+      clientAbort.abort()
+    }
+  }
+  req.on('close', onClose)
+
+  const timeoutSignal = AbortSignal.timeout(OCR_TIMEOUT_MS)
+  const ocrStartMs = Date.now()
   try {
     const response = await fetch(extractUrl, {
       method: 'POST',
       body: form,
-      signal: AbortSignal.timeout(120_000)
+      signal: AbortSignal.any([timeoutSignal, clientAbort.signal])
     })
+    const ocrMs = Date.now() - ocrStartMs
     const result = await response.json().catch(() => ({}))
+    const totalMs = Date.now() - requestStartMs
+    console.info(
+      `[card-extract] status=${response.status} sizeKB=${Math.round(buffer.length / 1024)} ocrMs=${ocrMs} totalMs=${totalMs}`
+    )
     if (response.status >= 500) {
       return res.status(502).json({ error: result.error || 'The OCR service could not process this card.' })
     }
     if (!response.ok) return res.status(response.status).json({ error: result.error || 'The OCR service rejected the card.' })
     return res.json(result)
   } catch (err) {
-    const message = err?.name === 'TimeoutError'
-      ? 'OCR service timed out.'
+    const ocrMs = Date.now() - ocrStartMs
+    const totalMs = Date.now() - requestStartMs
+    if (clientAbort.signal.aborted) {
+      console.info(`[card-extract] status=aborted sizeKB=${Math.round(buffer.length / 1024)} ocrMs=${ocrMs} totalMs=${totalMs}`)
+      return
+    }
+    const isTimeout = timeoutSignal.aborted || err?.name === 'TimeoutError'
+    console.warn(
+      `[card-extract] status=${isTimeout ? 504 : 502} sizeKB=${Math.round(buffer.length / 1024)} ocrMs=${ocrMs} totalMs=${totalMs} reason=${err?.name || 'Error'}`
+    )
+    const message = isTimeout
+      ? 'OCR extraction timed out after 30 seconds. Please retry or enter details manually.'
       : 'Unable to reach the OCR service. Check that it is running.'
-    return res.status(502).json({ error: message })
+    return res.status(isTimeout ? 504 : 502).json({ error: message })
+  } finally {
+    req.off('close', onClose)
   }
 }
 
