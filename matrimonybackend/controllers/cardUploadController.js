@@ -1,37 +1,53 @@
 import { randomUUID } from 'node:crypto'
 import Profile from '../models/Profile.js'
 
-const JPEG_PREFIX = 'data:image/jpeg;base64,'
-const MAX_STORED_PHOTO_BYTES = 5_000
+const WEBP_PREFIX = 'data:image/webp;base64,'
+const MAX_STORED_PHOTO_BYTES = 1_000_000
 const OCR_TIMEOUT_MS = 30_000
+const BULK_OCR_TIMEOUT_MS = 60_000
 const optionalFields = ['height', 'religion', 'caste', 'star', 'fatherName', 'education', 'district']
+const MARRIAGE_STATUSES = [
+  'Never Married',
+  'Divorced',
+  'Widowed',
+  'Awaiting Divorce',
+  'Separated',
+  'Second Marriage'
+]
 
-export async function extractCandidateCard(req, res) {
-  const requestStartMs = Date.now()
-  if (!req.file) return res.status(400).json({ error: 'Select a JPEG or PNG card.' })
-
-  const { buffer, mimetype } = req.file
+function detectImageExtension(buffer, mimetype) {
   const isJpeg = buffer.length >= 3 && buffer.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))
-  const isPng = buffer.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))
-  if (!(mimetype === 'image/jpeg' && isJpeg) && !(mimetype === 'image/png' && isPng)) {
-    return res.status(415).json({ error: 'Select a valid JPEG or PNG card.' })
-  }
+  const isPng = buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))
+  const isWebp =
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).equals(Buffer.from('RIFF', 'ascii')) &&
+    buffer.subarray(8, 12).equals(Buffer.from('WEBP', 'ascii'))
 
-  const form = new FormData()
-  form.append('image', new Blob([buffer], { type: mimetype }), isJpeg ? 'card.jpg' : 'card.png')
+  if (mimetype === 'image/jpeg' && isJpeg) return 'jpg'
+  if (mimetype === 'image/png' && isPng) return 'png'
+  if (mimetype === 'image/webp' && isWebp) return 'webp'
+  return null
+}
 
+function getOcrEndpoint(pathname) {
   const ocrServiceUrl = process.env.OCR_SERVICE_URL?.trim()
   if (!ocrServiceUrl) {
-    return res.status(503).json({ error: 'Configure OCR_SERVICE_URL on the backend to enable card extraction.' })
+    return { errorStatus: 503, error: 'Configure OCR_SERVICE_URL on the backend to enable card extraction.' }
   }
-
-  let extractUrl
   try {
-    extractUrl = new URL('/extract', ocrServiceUrl)
+    return { url: new URL(pathname, ocrServiceUrl) }
   } catch {
-    return res.status(500).json({ error: 'Invalid OCR_SERVICE_URL configuration on the backend.' })
+    return { errorStatus: 500, error: 'Invalid OCR_SERVICE_URL configuration on the backend.' }
+  }
+}
+
+async function forwardToOcr(req, res, { pathname, form, timeoutMs, logPrefix, totalSizeKB }) {
+  const endpoint = getOcrEndpoint(pathname)
+  if (endpoint.error) {
+    return res.status(endpoint.errorStatus).json({ error: endpoint.error })
   }
 
+  const requestStartMs = Date.now()
   const clientAbort = new AbortController()
   const onClose = () => {
     if (!res.writableEnded) {
@@ -40,10 +56,10 @@ export async function extractCandidateCard(req, res) {
   }
   req.on('close', onClose)
 
-  const timeoutSignal = AbortSignal.timeout(OCR_TIMEOUT_MS)
+  const timeoutSignal = AbortSignal.timeout(timeoutMs)
   const ocrStartMs = Date.now()
   try {
-    const response = await fetch(extractUrl, {
+    const response = await fetch(endpoint.url, {
       method: 'POST',
       body: form,
       signal: AbortSignal.any([timeoutSignal, clientAbort.signal])
@@ -52,31 +68,85 @@ export async function extractCandidateCard(req, res) {
     const result = await response.json().catch(() => ({}))
     const totalMs = Date.now() - requestStartMs
     console.info(
-      `[card-extract] status=${response.status} sizeKB=${Math.round(buffer.length / 1024)} ocrMs=${ocrMs} totalMs=${totalMs}`
+      `[${logPrefix}] status=${response.status} sizeKB=${totalSizeKB} ocrMs=${ocrMs} totalMs=${totalMs}`
     )
     if (response.status >= 500) {
-      return res.status(502).json({ error: result.error || 'The OCR service could not process this card.' })
+      return res.status(502).json({ error: result.error || 'The OCR service could not process the card(s).' })
     }
-    if (!response.ok) return res.status(response.status).json({ error: result.error || 'The OCR service rejected the card.' })
+    if (!response.ok) {
+      return res.status(response.status).json({ error: result.error || 'The OCR service rejected the upload.' })
+    }
     return res.json(result)
   } catch (err) {
     const ocrMs = Date.now() - ocrStartMs
     const totalMs = Date.now() - requestStartMs
     if (clientAbort.signal.aborted) {
-      console.info(`[card-extract] status=aborted sizeKB=${Math.round(buffer.length / 1024)} ocrMs=${ocrMs} totalMs=${totalMs}`)
+      console.info(`[${logPrefix}] status=aborted sizeKB=${totalSizeKB} ocrMs=${ocrMs} totalMs=${totalMs}`)
       return
     }
     const isTimeout = timeoutSignal.aborted || err?.name === 'TimeoutError'
     console.warn(
-      `[card-extract] status=${isTimeout ? 504 : 502} sizeKB=${Math.round(buffer.length / 1024)} ocrMs=${ocrMs} totalMs=${totalMs} reason=${err?.name || 'Error'}`
+      `[${logPrefix}] status=${isTimeout ? 504 : 502} sizeKB=${totalSizeKB} ocrMs=${ocrMs} totalMs=${totalMs} reason=${err?.name || 'Error'}`
     )
+    const timeoutSeconds = Math.round(timeoutMs / 1000)
     const message = isTimeout
-      ? 'OCR extraction timed out after 30 seconds. Please retry or enter details manually.'
+      ? `OCR extraction timed out after ${timeoutSeconds} seconds. Please retry or enter details manually.`
       : 'Unable to reach the OCR service. Check that it is running.'
     return res.status(isTimeout ? 504 : 502).json({ error: message })
   } finally {
     req.off('close', onClose)
   }
+}
+
+export async function extractCandidateCard(req, res) {
+  if (!req.file) return res.status(400).json({ error: 'Select a JPEG, PNG, or WEBP card.' })
+
+  const { buffer, mimetype } = req.file
+  const ext = detectImageExtension(buffer, mimetype)
+  if (!ext) {
+    return res.status(415).json({ error: 'Select a valid JPEG, PNG, or WEBP card.' })
+  }
+
+  const form = new FormData()
+  form.append('image', new Blob([buffer], { type: mimetype }), `card.${ext}`)
+
+  return forwardToOcr(req, res, {
+    pathname: '/extract',
+    form,
+    timeoutMs: OCR_TIMEOUT_MS,
+    logPrefix: 'card-extract',
+    totalSizeKB: Math.round(buffer.length / 1024)
+  })
+}
+
+export async function extractCandidateCardsBulk(req, res) {
+  const files = Array.isArray(req.files) ? req.files : []
+  if (files.length === 0) {
+    return res.status(400).json({ error: 'Select 1 to 5 JPEG, PNG, or WEBP cards.' })
+  }
+  if (files.length > 5) {
+    return res.status(400).json({ error: 'You can upload a maximum of 5 cards at a time.' })
+  }
+
+  const form = new FormData()
+  let totalBytes = 0
+  for (let i = 0; i < files.length; i += 1) {
+    const file = files[i]
+    const ext = detectImageExtension(file.buffer, file.mimetype)
+    if (!ext) {
+      return res.status(415).json({ error: `Invalid image format for ${file.originalname || `file ${i + 1}`}. Use JPEG, PNG, or WEBP.` })
+    }
+    totalBytes += file.buffer.length
+    form.append('images', new Blob([file.buffer], { type: file.mimetype }), file.originalname || `card-${i + 1}.${ext}`)
+  }
+
+  return forwardToOcr(req, res, {
+    pathname: '/extract-bulk',
+    form,
+    timeoutMs: BULK_OCR_TIMEOUT_MS,
+    logPrefix: 'card-extract-bulk',
+    totalSizeKB: Math.round(totalBytes / 1024)
+  })
 }
 
 export async function saveCandidateCard(req, res) {
@@ -90,16 +160,19 @@ export async function saveCandidateCard(req, res) {
     return res.status(400).json({ error: 'Enter a name, age from 18 to 100, gender, and valid Indian mobile number.' })
   }
 
-  const encoded = typeof body.photo === 'string' && body.photo.startsWith(JPEG_PREFIX)
-    ? body.photo.slice(JPEG_PREFIX.length) : ''
+  const encoded = typeof body.photo === 'string' && body.photo.startsWith(WEBP_PREFIX)
+    ? body.photo.slice(WEBP_PREFIX.length) : ''
   if (!encoded || Buffer.byteLength(body.photo) > MAX_STORED_PHOTO_BYTES) {
-    return res.status(400).json({ error: 'A compressed JPEG photo up to 5 KB is required.' })
+    return res.status(400).json({ error: 'A compressed WebP photo up to 1 MB is required.' })
   }
   const photo = Buffer.from(encoded, 'base64')
-  if (photo.toString('base64') !== encoded ||
-      !photo.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex')) ||
-      !photo.subarray(-2).equals(Buffer.from('ffd9', 'hex'))) {
-    return res.status(400).json({ error: 'Invalid cropped JPEG photo.' })
+  const isValidWebp =
+    photo.toString('base64') === encoded &&
+    photo.length >= 12 &&
+    photo.subarray(0, 4).equals(Buffer.from('RIFF', 'ascii')) &&
+    photo.subarray(8, 12).equals(Buffer.from('WEBP', 'ascii'))
+  if (!isValidWebp) {
+    return res.status(400).json({ error: 'Invalid cropped WebP photo.' })
   }
 
   const details = {}
@@ -108,6 +181,14 @@ export async function saveCandidateCard(req, res) {
       return res.status(400).json({ error: 'Check the candidate details and field lengths.' })
     }
     details[field] = body[field].trim()
+  }
+
+  const rawMarriageStatus = typeof body.maritalStatus === 'string'
+    ? body.maritalStatus.trim()
+    : (typeof body.marriageType === 'string' ? body.marriageType.trim() : '')
+  const marriageStatus = rawMarriageStatus || 'Never Married'
+  if (!MARRIAGE_STATUSES.includes(marriageStatus)) {
+    return res.status(400).json({ error: 'Select a valid marriage status.' })
   }
 
   try {
@@ -119,6 +200,8 @@ export async function saveCandidateCard(req, res) {
       age,
       phone: phone.slice(-10),
       gender: body.gender,
+      marriageType: marriageStatus,
+      maritalStatus: marriageStatus,
       nakshatra: details.star,
       location: details.district,
       email: 'candidate.' + id + '@keralakalyans.internal',

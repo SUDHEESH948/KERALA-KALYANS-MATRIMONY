@@ -44,7 +44,7 @@ import {
   KERALA_NAKSHATRAS,
   KERALA_DISTRICTS,
   HEIGHT_OPTIONS,
-  INFORMER_RELATIONS
+  INFORMER_RELATIONS,
 } from "../config/keralaMatrimonyData";
 
 const gothamStylesheet = import.meta.env.VITE_ADMIN_GOTHAM_STYLESHEET?.trim();
@@ -114,6 +114,7 @@ export default function AdminPage({ activeTab = "profiles" }) {
   // Profile filters
   const [searchQuery, setSearchQuery] = useState("");
   const [genderFilter, setGenderFilter] = useState("all");
+  const [marriageStatusFilter, setMarriageStatusFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
 
   // Modals state
@@ -133,28 +134,34 @@ export default function AdminPage({ activeTab = "profiles" }) {
     setTimeout(() => setToast(null), 3500);
   };
 
-  const clearSession = useCallback((message) => {
-    setToken("");
-    setAdminUser(null);
-    setContactOpen(false);
-    setEditingProfile(null);
-    setConfirmModal(null);
-    setApprovalModal(null);
-    setProfiles([]);
-    setInquiries([]);
-    setHappyCouples([]);
-    navigate("/admin/login", {
-      replace: true,
-      state: message ? { sessionMessage: message } : undefined,
-    });
-  }, [navigate]);
+  const clearSession = useCallback(
+    (message) => {
+      setToken("");
+      setAdminUser(null);
+      setContactOpen(false);
+      setEditingProfile(null);
+      setConfirmModal(null);
+      setApprovalModal(null);
+      setProfiles([]);
+      setInquiries([]);
+      setHappyCouples([]);
+      navigate("/admin/login", {
+        replace: true,
+        state: message ? { sessionMessage: message } : undefined,
+      });
+    },
+    [navigate],
+  );
 
-  const endSession = useCallback((message) => {
-    if (localStorage.getItem("apremiya_admin_token") !== token) return;
-    localStorage.removeItem("apremiya_admin_token");
-    localStorage.removeItem("apremiya_admin_user");
-    clearSession(message);
-  }, [token, clearSession]);
+  const endSession = useCallback(
+    (message) => {
+      if (localStorage.getItem("apremiya_admin_token") !== token) return;
+      localStorage.removeItem("apremiya_admin_token");
+      localStorage.removeItem("apremiya_admin_user");
+      clearSession(message);
+    },
+    [token, clearSession],
+  );
 
   const expireSession = useCallback(() => {
     endSession("Your admin session ended. Sign in again to continue.");
@@ -175,7 +182,8 @@ export default function AdminPage({ activeTab = "profiles" }) {
       else timer = setTimeout(checkSession, Math.min(remaining, 2_147_483_647));
     };
     const checkStorage = (event) => {
-      if (event.key === "apremiya_admin_token" || event.key === null) checkSession();
+      if (event.key === "apremiya_admin_token" || event.key === null)
+        checkSession();
     };
     checkSession();
     window.addEventListener("storage", checkStorage);
@@ -212,18 +220,23 @@ export default function AdminPage({ activeTab = "profiles" }) {
     if (!token) return;
     if (!isSilent) setIsLoading(true);
     try {
-      const [resStats, resProfiles, resInquiries, resCouples] = await Promise.all([
-        fetch(`${API_BASE}/stats`),
-        fetchAsAdmin(`${API_BASE}/profiles/admin`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetchAsAdmin(`${API_BASE}/inquiries`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch(`${API_BASE}/happy-couples`),
-      ]);
-      if (resProfiles.status === 401 || resProfiles.status === 403 ||
-          localStorage.getItem("apremiya_admin_token") !== token) return;
+      const [resStats, resProfiles, resInquiries, resCouples] =
+        await Promise.all([
+          fetch(`${API_BASE}/stats`),
+          fetchAsAdmin(`${API_BASE}/profiles/admin`, {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+          fetchAsAdmin(`${API_BASE}/inquiries`, {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+          fetch(`${API_BASE}/happy-couples`),
+        ]);
+      if (
+        resProfiles.status === 401 ||
+        resProfiles.status === 403 ||
+        localStorage.getItem("apremiya_admin_token") !== token
+      )
+        return;
 
       if (resStats.ok) {
         const statsData = await resStats.json();
@@ -375,13 +388,16 @@ export default function AdminPage({ activeTab = "profiles" }) {
   // Resend Temporary Credentials Email
   const handleResendApproval = async (id, name) => {
     try {
-      const res = await fetchAsAdmin(`${API_BASE}/profiles/${id}/resend-approval`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+      const res = await fetchAsAdmin(
+        `${API_BASE}/profiles/${id}/resend-approval`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
         },
-      });
+      );
       const data = await res.json();
       if (res.ok && data.success) {
         showToast(
@@ -470,14 +486,17 @@ export default function AdminPage({ activeTab = "profiles" }) {
     e.preventDefault();
     if (!editingProfile) return;
     try {
-      const res = await fetchAsAdmin(`${API_BASE}/profiles/${editingProfile.id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+      const res = await fetchAsAdmin(
+        `${API_BASE}/profiles/${editingProfile.id}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(editingProfile),
         },
-        body: JSON.stringify(editingProfile),
-      });
+      );
       const updated = await res.json();
       if (res.ok) {
         setProfiles((prev) =>
@@ -615,803 +634,940 @@ export default function AdminPage({ activeTab = "profiles" }) {
             : statusFilter === "unverified"
               ? isPending
               : p.status === statusFilter);
-    return matchesSearch && matchesGender && matchesStatus;
+    const profileMarriageStatus = (
+      p.marriageType ||
+      p.maritalStatus ||
+      "Never Married"
+    ).toLowerCase();
+    const matchesMarriageStatus =
+      marriageStatusFilter === "all" ||
+      profileMarriageStatus === marriageStatusFilter.toLowerCase();
+    return (
+      matchesSearch && matchesGender && matchesMarriageStatus && matchesStatus
+    );
   });
 
   // ----------------------------------------------------
   // LOGIN SCREEN
   return (
     <>
-        {contactOpen && <AdminContactDialog token={token} onSessionEnded={expireSession} onClose={() => setContactOpen(false)} />}
+      {contactOpen && (
+        <AdminContactDialog
+          token={token}
+          onSessionEnded={expireSession}
+          onClose={() => setContactOpen(false)}
+        />
+      )}
 
-        {activeTab === "whatsapp" && (
-          <AdminWhatsAppFollowUps
-            profiles={profiles}
-            isLoading={isLoading}
-            lastRefreshedAt={lastRefreshedAt}
-          />
-        )}
+      {activeTab === "whatsapp" && (
+        <AdminWhatsAppFollowUps
+          profiles={profiles}
+          isLoading={isLoading}
+          lastRefreshedAt={lastRefreshedAt}
+        />
+      )}
 
-        {/* TAB 1: PROFILES MANAGEMENT */}
-        {activeTab === "profiles" && (
-          <div className="space-y-4 sm:space-y-6">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4">
-              <div
-                onClick={() => {
-                  setStatusFilter("all");
-                  setGenderFilter("all");
-                  setSearchQuery("");
-                }}
-                className={`p-3 sm:p-4 rounded-xl border transition cursor-pointer shadow-xs ${
-                  statusFilter === "all" && !searchQuery
-                    ? "bg-white border-[var(--admin-gold-ink)] ring-2 ring-[var(--admin-gold-ink)]/20"
-                    : "bg-white border-[var(--admin-border)] hover:border-[var(--admin-gold-ink)]/50"
-                }`}
-                title="Click to view all registrations"
-              >
-                <p className="text-[12px] sm:text-xs text-[var(--admin-gold-text)] font-semibold truncate">
-                  Total Registrations
-                </p>
-                <h3 className="text-xl sm:text-2xl text-[var(--admin-gold-ink)] mt-0.5">
-                  {profiles.length}
-                </h3>
+      {/* TAB 1: PROFILES MANAGEMENT */}
+      {activeTab === "profiles" && (
+        <div className="space-y-4 sm:space-y-6">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4">
+            <div
+              onClick={() => {
+                setStatusFilter("all");
+                setGenderFilter("all");
+                setSearchQuery("");
+              }}
+              className={`p-3 sm:p-4 rounded-xl border transition cursor-pointer shadow-xs ${
+                statusFilter === "all" && !searchQuery
+                  ? "bg-white border-[var(--admin-gold-ink)] ring-2 ring-[var(--admin-gold-ink)]/20"
+                  : "bg-white border-[var(--admin-border)] hover:border-[var(--admin-gold-ink)]/50"
+              }`}
+              title="Click to view all registrations"
+            >
+              <p className="text-[12px] sm:text-xs text-[var(--admin-gold-text)] font-semibold truncate">
+                Total Registrations
+              </p>
+              <h3 className="text-xl sm:text-2xl text-[var(--admin-gold-ink)] mt-0.5">
+                {profiles.length}
+              </h3>
+            </div>
+            <div
+              onClick={() => setStatusFilter("pending")}
+              className={`p-3 sm:p-4 rounded-xl border transition cursor-pointer shadow-xs ${
+                statusFilter === "pending"
+                  ? "bg-[var(--admin-surface)] border-[var(--admin-gold)] ring-2 ring-[var(--admin-gold)]/30"
+                  : "bg-[var(--admin-surface)]/50 border-[var(--admin-border)] hover:border-[var(--admin-gold)]"
+              }`}
+              title="Click to view pending approval registrations"
+            >
+              <p className="text-[12px] sm:text-xs text-[var(--admin-gold-ink)] font-semibold truncate">
+                Pending Approval
+              </p>
+              <h3 className="text-xl sm:text-2xl text-[var(--admin-gold-text)] mt-0.5">
+                {
+                  profiles.filter(
+                    (p) =>
+                      p.status === "pending" ||
+                      p.status === "Under Review" ||
+                      (!p.isApproved && !p.verified && p.status !== "rejected"),
+                  ).length
+                }
+              </h3>
+            </div>
+            <div
+              onClick={() => setStatusFilter("approved")}
+              className={`p-3 sm:p-4 rounded-xl border transition cursor-pointer shadow-xs ${
+                statusFilter === "approved"
+                  ? "bg-[var(--admin-surface)] border-[var(--admin-gold)] ring-2 ring-[var(--admin-gold)]/30"
+                  : "bg-[var(--admin-surface)]/40 border-[var(--admin-border)] hover:border-[var(--admin-gold)]"
+              }`}
+              title="Click to view approved active members"
+            >
+              <p className="text-[12px] sm:text-xs text-[var(--admin-gold-ink)] font-semibold truncate">
+                Approved & Active
+              </p>
+              <h3 className="text-xl sm:text-2xl text-[var(--admin-gold-text)] mt-0.5">
+                {profiles.filter((p) => p.isApproved || p.verified).length}
+              </h3>
+            </div>
+            <div
+              onClick={() => setStatusFilter("rejected")}
+              className={`p-3 sm:p-4 rounded-xl border transition cursor-pointer shadow-xs ${
+                statusFilter === "rejected"
+                  ? "bg-[var(--admin-surface)] border-[var(--admin-gold)] ring-2 ring-[var(--admin-gold)]/30"
+                  : "bg-[var(--admin-surface)]/40 border-[var(--admin-border)] hover:border-[var(--admin-gold)]"
+              }`}
+              title="Click to view rejected applications"
+            >
+              <p className="text-[12px] sm:text-xs text-[var(--admin-gold-ink)] font-semibold truncate">
+                Rejected
+              </p>
+              <h3 className="text-xl sm:text-2xl text-[var(--admin-gold-text)] mt-0.5">
+                {profiles.filter((p) => p.status === "rejected").length}
+              </h3>
+            </div>
+          </div>
+
+          <div className="bg-white p-3 sm:p-4 rounded-xl border border-[var(--admin-border)] shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 text-xs">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 flex-1 min-w-0 w-full">
+              <div className="relative flex-1 min-w-0 w-full">
+                <Search
+                  size={14}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--admin-gold-text)]"
+                />
+                <input
+                  type="text"
+                  placeholder="Search name, email, phone, city..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-8 py-2 rounded-lg border border-[var(--admin-border)] focus:outline-none focus:border-[var(--admin-gold-ink)] text-xs"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--admin-gold-text)] hover:text-[var(--admin-gold-text)] p-0.5"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
-              <div
-                onClick={() => setStatusFilter("pending")}
-                className={`p-3 sm:p-4 rounded-xl border transition cursor-pointer shadow-xs ${
-                  statusFilter === "pending"
-                    ? "bg-[var(--admin-surface)] border-[var(--admin-gold)] ring-2 ring-[var(--admin-gold)]/30"
-                    : "bg-[var(--admin-surface)]/50 border-[var(--admin-border)] hover:border-[var(--admin-gold)]"
-                }`}
-                title="Click to view pending approval registrations"
-              >
-                <p className="text-[12px] sm:text-xs text-[var(--admin-gold-ink)] font-semibold truncate">
-                  Pending Approval
-                </p>
-                <h3 className="text-xl sm:text-2xl text-[var(--admin-gold-text)] mt-0.5">
-                  {
-                    profiles.filter(
-                      (p) =>
-                        p.status === "pending" ||
-                        p.status === "Under Review" ||
-                        (!p.isApproved &&
-                          !p.verified &&
-                          p.status !== "rejected"),
-                    ).length
-                  }
-                </h3>
-              </div>
-              <div
-                onClick={() => setStatusFilter("approved")}
-                className={`p-3 sm:p-4 rounded-xl border transition cursor-pointer shadow-xs ${
-                  statusFilter === "approved"
-                    ? "bg-[var(--admin-surface)] border-[var(--admin-gold)] ring-2 ring-[var(--admin-gold)]/30"
-                    : "bg-[var(--admin-surface)]/40 border-[var(--admin-border)] hover:border-[var(--admin-gold)]"
-                }`}
-                title="Click to view approved active members"
-              >
-                <p className="text-[12px] sm:text-xs text-[var(--admin-gold-ink)] font-semibold truncate">
-                  Approved & Active
-                </p>
-                <h3 className="text-xl sm:text-2xl text-[var(--admin-gold-text)] mt-0.5">
-                  {profiles.filter((p) => p.isApproved || p.verified).length}
-                </h3>
-              </div>
-              <div
-                onClick={() => setStatusFilter("rejected")}
-                className={`p-3 sm:p-4 rounded-xl border transition cursor-pointer shadow-xs ${
-                  statusFilter === "rejected"
-                    ? "bg-[var(--admin-surface)] border-[var(--admin-gold)] ring-2 ring-[var(--admin-gold)]/30"
-                    : "bg-[var(--admin-surface)]/40 border-[var(--admin-border)] hover:border-[var(--admin-gold)]"
-                }`}
-                title="Click to view rejected applications"
-              >
-                <p className="text-[12px] sm:text-xs text-[var(--admin-gold-ink)] font-semibold truncate">
-                  Rejected
-                </p>
-                <h3 className="text-xl sm:text-2xl text-[var(--admin-gold-text)] mt-0.5">
-                  {profiles.filter((p) => p.status === "rejected").length}
-                </h3>
+
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                <select
+                  value={genderFilter}
+                  onChange={(e) => setGenderFilter(e.target.value)}
+                  className="w-full sm:w-auto px-2.5 py-2 rounded-lg border border-[var(--admin-border)] bg-white font-medium focus:outline-none text-xs"
+                >
+                  <option value="all">All Genders</option>
+                  <option value="Bride">Brides</option>
+                  <option value="Groom">Grooms</option>
+                </select>
+
+                <select
+                  aria-label="Filter by marriage status"
+                  value={marriageStatusFilter}
+                  onChange={(e) => setMarriageStatusFilter(e.target.value)}
+                  className="w-full sm:w-auto px-2.5 py-2 rounded-lg border border-[var(--admin-border)] bg-white font-medium focus:outline-none text-xs"
+                >
+                  <option value="all">All Marriage Statuses</option>
+                  <option value="Never Married">Never Married</option>
+                  <option value="Divorced">Divorced</option>
+                  <option value="Widowed">Widowed</option>
+                  <option value="Awaiting Divorce">Awaiting Divorce</option>
+                  <option value="Separated">Separated</option>
+                  <option value="Second Marriage">Second Marriage</option>
+                </select>
+
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="w-full sm:w-auto px-2.5 py-2 rounded-lg border border-[var(--admin-border)] bg-white font-medium focus:outline-none text-xs col-span-2 sm:col-span-1"
+                >
+                  <option value="all">All Registrations</option>
+                  <option value="pending">Pending Approval</option>
+                  <option value="approved">Approved Members</option>
+                  <option value="rejected">Rejected Applications</option>
+                </select>
               </div>
             </div>
 
-            <div className="bg-white p-3 sm:p-4 rounded-xl border border-[var(--admin-border)] shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 text-xs">
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 flex-1 min-w-0 w-full">
-                <div className="relative flex-1 min-w-0 w-full">
-                  <Search
-                    size={14}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--admin-gold-text)]"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Search name, email, phone, city..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-8 pr-8 py-2 rounded-lg border border-[var(--admin-border)] focus:outline-none focus:border-[var(--admin-gold-ink)] text-xs"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery("")}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--admin-gold-text)] hover:text-[var(--admin-gold-text)] p-0.5"
+            {/* Upload candidate card */}
+            <button
+              type="button"
+              onClick={() => setBulkUploadOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--admin-gold-strong)] hover:bg-[var(--admin-gold-strong-hover)] text-white font-bold transition cursor-pointer shadow-xs whitespace-nowrap text-xs w-full sm:w-auto"
+              title="Upload a matrimony card image"
+            >
+              <Upload size={14} />
+              <span>Upload Card Image</span>
+            </button>
+          </div>
+
+          <div className="bg-white rounded-xl border border-[var(--admin-border)] shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table
+                className="admin-profiles w-full text-left text-xs"
+                role="table"
+                aria-label="Registered profiles"
+              >
+                <thead
+                  role="rowgroup"
+                  className="bg-[var(--admin-surface)] border-b border-[var(--admin-border)] text-[var(--admin-gold-text)] font-semibold uppercase tracking-wider text-[12px]"
+                >
+                  <tr role="row">
+                    <th role="columnheader" scope="col" className="px-4 py-3">
+                      Profile
+                    </th>
+                    <th role="columnheader" scope="col" className="px-4 py-3">
+                      Age & Height
+                    </th>
+                    <th role="columnheader" scope="col" className="px-4 py-3">
+                      Community
+                    </th>
+                    <th role="columnheader" scope="col" className="px-4 py-3">
+                      Education & Career
+                    </th>
+                    <th role="columnheader" scope="col" className="px-4 py-3">
+                      Location
+                    </th>
+                    <th role="columnheader" scope="col" className="px-4 py-3">
+                      Marriage Status
+                    </th>
+                    <th
+                      role="columnheader"
+                      scope="col"
+                      className="px-4 py-3 text-left lg:text-center"
                     >
-                      <X size={13} />
-                    </button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-                  <select
-                    value={genderFilter}
-                    onChange={(e) => setGenderFilter(e.target.value)}
-                    className="w-full sm:w-auto px-2.5 py-2 rounded-lg border border-[var(--admin-border)] bg-white font-medium focus:outline-none text-xs"
-                  >
-                    <option value="all">All Genders</option>
-                    <option value="Bride">Brides</option>
-                    <option value="Groom">Grooms</option>
-                  </select>
-
-                  <select
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="w-full sm:w-auto px-2.5 py-2 rounded-lg border border-[var(--admin-border)] bg-white font-medium focus:outline-none text-xs"
-                  >
-                    <option value="all">All Registrations</option>
-                    <option value="pending">Pending Approval</option>
-                    <option value="approved">Approved Members</option>
-                    <option value="rejected">Rejected Applications</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Upload candidate card */}
-              <button
-                type="button"
-                onClick={() => setBulkUploadOpen(true)}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--admin-gold-strong)] hover:bg-[var(--admin-gold-strong-hover)] text-white font-bold transition cursor-pointer shadow-xs whitespace-nowrap text-xs w-full sm:w-auto"
-                title="Upload a matrimony card image"
-              >
-                <Upload size={14} />
-                <span>Upload Card Image</span>
-              </button>
-            </div>
-
-            <div className="bg-white rounded-xl border border-[var(--admin-border)] shadow-sm overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="admin-profiles w-full text-left text-xs" role="table" aria-label="Registered profiles">
-                  <thead role="rowgroup" className="bg-[var(--admin-surface)] border-b border-[var(--admin-border)] text-[var(--admin-gold-text)] font-semibold uppercase tracking-wider text-[12px]">
+                      Status
+                    </th>
+                    <th
+                      role="columnheader"
+                      scope="col"
+                      className="px-4 py-3 text-right"
+                    >
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody
+                  role="rowgroup"
+                  className="divide-y divide-[var(--admin-border)]"
+                >
+                  {filteredProfiles.length === 0 ? (
                     <tr role="row">
-                      <th role="columnheader" scope="col" className="px-4 py-3">Profile</th>
-                      <th role="columnheader" scope="col" className="px-4 py-3">Age & Height</th>
-                      <th role="columnheader" scope="col" className="px-4 py-3">Community</th>
-                      <th role="columnheader" scope="col" className="px-4 py-3">Education & Career</th>
-                      <th role="columnheader" scope="col" className="px-4 py-3">Location</th>
-                      <th role="columnheader" scope="col" className="px-4 py-3 text-left lg:text-center">Status</th>
-                      <th role="columnheader" scope="col" className="px-4 py-3 text-right">Actions</th>
+                      <td
+                        role="cell"
+                        colSpan="8"
+                        className="text-center py-12 px-4"
+                      >
+                        <div className="max-w-sm mx-auto space-y-2">
+                          <p className="text-sm font-bold text-[var(--admin-gold-ink)]">
+                            No profiles matching current filters
+                          </p>
+                          <p className="text-xs text-[var(--admin-gold-text)]">
+                            {searchQuery
+                              ? `No results found for "${searchQuery}".`
+                              : statusFilter !== "all"
+                                ? `No profiles found with status "${statusFilter}".`
+                                : "No profiles found."}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearchQuery("");
+                              setGenderFilter("all");
+                              setMarriageStatusFilter("all");
+                              setStatusFilter("all");
+                            }}
+                            className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--admin-gold-strong)] hover:bg-[var(--admin-gold-strong-hover)] text-white text-xs font-semibold transition cursor-pointer shadow-xs"
+                          >
+                            <RefreshCw size={13} />
+                            <span>
+                              Show All Registrations ({profiles.length})
+                            </span>
+                          </button>
+                        </div>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody role="rowgroup" className="divide-y divide-[var(--admin-border)]">
-                    {filteredProfiles.length === 0 ? (
-                      <tr role="row">
-                        <td role="cell" colSpan="7" className="text-center py-12 px-4">
-                          <div className="max-w-sm mx-auto space-y-2">
-                            <p className="text-sm font-bold text-[var(--admin-gold-ink)]">
-                              No profiles matching current filters
-                            </p>
-                            <p className="text-xs text-[var(--admin-gold-text)]">
-                              {searchQuery
-                                ? `No results found for "${searchQuery}".`
-                                : statusFilter !== "all"
-                                  ? `No profiles found with status "${statusFilter}".`
-                                  : "No profiles found."}
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSearchQuery("");
-                                setGenderFilter("all");
-                                setStatusFilter("all");
-                              }}
-                              className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--admin-gold-strong)] hover:bg-[var(--admin-gold-strong-hover)] text-white text-xs font-semibold transition cursor-pointer shadow-xs"
-                            >
-                              <RefreshCw size={13} />
-                              <span>
-                                Show All Registrations ({profiles.length})
+                  ) : (
+                    filteredProfiles.map((p) => (
+                      <tr
+                        role="row"
+                        key={p.id}
+                        className="hover:bg-[var(--admin-surface)]/40 transition"
+                      >
+                        <td role="cell" className="px-4 py-3.5">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <img
+                              src={p.photo}
+                              alt={p.name}
+                              className="h-10 w-10 shrink-0 rounded-full object-cover border border-[var(--admin-border)]"
+                            />
+                            <div className="min-w-0 wrap-anywhere">
+                              <div className="font-semibold text-[var(--admin-gold-ink)] text-sm flex items-center gap-1.5">
+                                <span>{p.name}</span>
+                                {(p.isApproved || p.verified) && (
+                                  <ShieldCheck
+                                    size={14}
+                                    className="text-[var(--admin-gold-text)]"
+                                    title="Approved & Verified Member"
+                                  />
+                                )}
+                              </div>
+                              <div className="text-[13px] text-[var(--admin-gold-ink)] font-medium lg:truncate lg:max-w-[190px]">
+                                {p.email}
+                              </div>
+                              <span className="text-[12px] text-[var(--admin-gold-text)]">
+                                {p.phone ? `${p.phone} · ` : ""}
+                                {p.id} · {p.gender} ·{" "}
+                                <span className="text-[var(--admin-gold-ink)] font-medium">
+                                  {p.marriageType ||
+                                    p.maritalStatus ||
+                                    "Never Married"}
+                                </span>
+                                {p.bookNo && (
+                                  <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[11px]">
+                                    Book #{p.bookNo}
+                                  </span>
+                                )}
                               </span>
+                              {p.informerName && (
+                                <div className="text-[11px] text-[var(--admin-gold-text)]">
+                                  Informer: <b>{p.informerName}</b>{" "}
+                                  {p.informerRelation
+                                    ? `(${p.informerRelation})`
+                                    : ""}
+                                </div>
+                              )}
+                              <div className="mt-1 text-[13px] font-medium text-[var(--admin-gold-ink)]">
+                                Profiles opened {p.profileOpenCount} /{" "}
+                                {p.profileOpenLimit}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td
+                          role="cell"
+                          className="px-4 py-3 text-[var(--admin-gold-ink)]"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="mb-1 block font-semibold lg:hidden"
+                          >
+                            Age & Height
+                          </span>
+                          <div>{p.age} yrs</div>
+                          <div className="text-[12px] text-[var(--admin-gold-text)]">
+                            {p.height}
+                          </div>
+                        </td>
+                        <td
+                          role="cell"
+                          className="px-4 py-3 text-[var(--admin-gold-ink)]"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="mb-1 block font-semibold lg:hidden"
+                          >
+                            Community &amp; Star
+                          </span>
+                          <div>
+                            {p.religion} · {p.caste || p.motherTongue}
+                          </div>
+                          {(p.star || p.nakshatra) && (
+                            <div className="text-[12px] font-bold text-[#701C35]">
+                              ⭐ {p.star || p.nakshatra}
+                            </div>
+                          )}
+                        </td>
+                        <td
+                          role="cell"
+                          className="px-4 py-3 text-[var(--admin-gold-ink)]"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="mb-1 block font-semibold lg:hidden"
+                          >
+                            Education & Career
+                          </span>
+                          <div className="font-medium text-[var(--admin-gold-ink)]">
+                            {p.profession}
+                          </div>
+                          <div className="text-[12px] text-[var(--admin-gold-text)]">
+                            {p.education}
+                          </div>
+                        </td>
+                        <td
+                          role="cell"
+                          className="px-4 py-3 text-[var(--admin-gold-ink)]"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="mb-1 block font-semibold lg:hidden"
+                          >
+                            Location &amp; Address
+                          </span>
+                          <div className="font-medium">
+                            {p.district ? `${p.district}, ` : ""}
+                            {p.location}
+                          </div>
+                          {(p.houseName || p.postOffice) && (
+                            <div className="text-[11px] text-[var(--admin-gold-text)]">
+                              {[p.houseName, p.postOffice, p.pincode]
+                                .filter(Boolean)
+                                .join(", ")}
+                            </div>
+                          )}
+                        </td>
+                        <td
+                          role="cell"
+                          className="px-4 py-3 text-[var(--admin-gold-ink)]"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="mb-1 block font-semibold lg:hidden"
+                          >
+                            Marriage Status
+                          </span>
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--admin-surface)] border border-[var(--admin-border)] text-[var(--admin-gold-ink)] whitespace-nowrap">
+                            {p.marriageType ||
+                              p.maritalStatus ||
+                              "Never Married"}
+                          </span>
+                        </td>
+                        <td
+                          role="cell"
+                          className="px-4 py-3 text-left lg:text-center"
+                        >
+                          {p.status === "rejected" ? (
+                            <div className="flex flex-col items-start gap-1 lg:items-center">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] font-bold bg-[var(--admin-surface)] text-[var(--admin-gold-ink)] border border-[var(--admin-border)]">
+                                <XCircle size={12} />
+                                <span>Rejected</span>
+                              </span>
+                              <button
+                                onClick={() =>
+                                  handleApproveProfile(p.id, p.name)
+                                }
+                                className="text-[12px] text-[var(--admin-gold-ink)] hover:underline font-semibold cursor-pointer"
+                                title="Re-approve application"
+                              >
+                                Re-Approve
+                              </button>
+                            </div>
+                          ) : p.isApproved || p.verified ? (
+                            <div className="flex flex-col items-start gap-1 lg:items-center">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-semibold bg-[var(--admin-surface)] text-[var(--admin-gold-ink)] border border-[var(--admin-border)]">
+                                <CheckCircle2 size={12} />
+                                <span>Approved</span>
+                              </span>
+                              <button
+                                onClick={() =>
+                                  handleResendApproval(p.id, p.name)
+                                }
+                                className="text-[11px] text-[var(--admin-gold-ink)] hover:underline font-medium cursor-pointer"
+                                title="Resend temporary login credentials email"
+                              >
+                                Resend Email
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap items-center gap-1.5 lg:justify-center">
+                              <button
+                                onClick={() =>
+                                  handleApproveProfile(p.id, p.name)
+                                }
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[12px] font-bold bg-[var(--admin-gold-strong)] hover:bg-[var(--admin-gold-strong-hover)] text-white shadow-xs transition cursor-pointer"
+                                title="Approve user, hash temporary password & send approval email"
+                              >
+                                <CheckCircle2 size={13} />
+                                <span>Approve</span>
+                              </button>
+                              <button
+                                onClick={() =>
+                                  handleRejectProfile(p.id, p.name)
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[12px] font-semibold bg-[var(--admin-surface)] hover:bg-[var(--admin-surface)] text-[var(--admin-gold-text)] border border-[var(--admin-border)] transition cursor-pointer"
+                                title="Reject registration & notify applicant"
+                              >
+                                <XCircle size={13} />
+                                <span>Reject</span>
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                        <td role="cell" className="px-4 py-3 text-right">
+                          <div className="flex flex-wrap items-center gap-1.5 lg:justify-end">
+                            <button
+                              onClick={() => {
+                                navigate(`/profile/${p.id}`);
+                              }}
+                              className="p-2.5 lg:p-1.5 rounded text-[var(--admin-gold-text)] hover:text-[var(--admin-gold-ink)] hover:bg-[var(--admin-gold)]/15 transition cursor-pointer flex items-center gap-1"
+                              title="View Complete Profile"
+                            >
+                              <Eye size={15} />
+                            </button>
+                            <button
+                              onClick={() => setEditingProfile(p)}
+                              className="p-2.5 lg:p-1.5 rounded text-[var(--admin-gold-text)] hover:text-[var(--admin-gold-ink)] hover:bg-[var(--admin-surface)] transition cursor-pointer"
+                              title="Edit Profile"
+                            >
+                              <Edit3 size={15} />
+                            </button>
+                            <button
+                              onClick={() => promptDeleteProfile(p.id, p.name)}
+                              className="p-2.5 lg:p-1.5 rounded text-[var(--admin-gold-text)] hover:text-[var(--admin-gold-text)] hover:bg-[var(--admin-surface)] transition cursor-pointer"
+                              title="Delete Profile"
+                            >
+                              <Trash2 size={15} />
                             </button>
                           </div>
                         </td>
                       </tr>
-                    ) : (
-                      filteredProfiles.map((p) => (
-                        <tr
-                          role="row"
-                          key={p.id}
-                          className="hover:bg-[var(--admin-surface)]/40 transition"
-                        >
-                          <td role="cell" className="px-4 py-3.5">
-                            <div className="flex min-w-0 items-center gap-3">
-                              <img
-                                src={p.photo}
-                                alt={p.name}
-                                className="h-10 w-10 shrink-0 rounded-full object-cover border border-[var(--admin-border)]"
-                              />
-                              <div className="min-w-0 wrap-anywhere">
-                                <div className="font-semibold text-[var(--admin-gold-ink)] text-sm flex items-center gap-1.5">
-                                  <span>{p.name}</span>
-                                  {(p.isApproved || p.verified) && (
-                                    <ShieldCheck
-                                      size={14}
-                                      className="text-[var(--admin-gold-text)]"
-                                      title="Approved & Verified Member"
-                                    />
-                                  )}
-                                </div>
-                                <div className="text-[13px] text-[var(--admin-gold-ink)] font-medium lg:truncate lg:max-w-[190px]">
-                                  {p.email}
-                                </div>
-                                <span className="text-[12px] text-[var(--admin-gold-text)]">
-                                  {p.phone ? `${p.phone} · ` : ""}
-                                  {p.id} · {p.gender} ·{" "}
-                                  <span className="text-[var(--admin-gold-ink)] font-medium">
-                                    {p.marriageType ||
-                                      p.maritalStatus ||
-                                      "Never Married"}
-                                  </span>
-                                  {p.bookNo && (
-                                    <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[11px]">
-                                      Book #{p.bookNo}
-                                    </span>
-                                  )}
-                                </span>
-                                {p.informerName && (
-                                  <div className="text-[11px] text-[var(--admin-gold-text)]">
-                                    Informer: <b>{p.informerName}</b> {p.informerRelation ? `(${p.informerRelation})` : ""}
-                                  </div>
-                                )}
-                                <div className="mt-1 text-[13px] font-medium text-[var(--admin-gold-ink)]">
-                                  Profiles opened {p.profileOpenCount} / {p.profileOpenLimit}
-                                </div>
-                              </div>
-                            </div>
-                          </td>
-                          <td role="cell" className="px-4 py-3 text-[var(--admin-gold-ink)]">
-                            <span aria-hidden="true" className="mb-1 block font-semibold lg:hidden">
-                              Age & Height
-                            </span>
-                            <div>{p.age} yrs</div>
-                            <div className="text-[12px] text-[var(--admin-gold-text)]">
-                              {p.height}
-                            </div>
-                          </td>
-                          <td role="cell" className="px-4 py-3 text-[var(--admin-gold-ink)]">
-                            <span aria-hidden="true" className="mb-1 block font-semibold lg:hidden">
-                              Community &amp; Star
-                            </span>
-                            <div>{p.religion} · {p.caste || p.motherTongue}</div>
-                            {(p.star || p.nakshatra) && (
-                              <div className="text-[12px] font-bold text-[#701C35]">
-                                ⭐ {p.star || p.nakshatra}
-                              </div>
-                            )}
-                          </td>
-                          <td role="cell" className="px-4 py-3 text-[var(--admin-gold-ink)]">
-                            <span aria-hidden="true" className="mb-1 block font-semibold lg:hidden">
-                              Education & Career
-                            </span>
-                            <div className="font-medium text-[var(--admin-gold-ink)]">
-                              {p.profession}
-                            </div>
-                            <div className="text-[12px] text-[var(--admin-gold-text)]">
-                              {p.education}
-                            </div>
-                          </td>
-                          <td role="cell" className="px-4 py-3 text-[var(--admin-gold-ink)]">
-                            <span aria-hidden="true" className="mb-1 block font-semibold lg:hidden">
-                              Location &amp; Address
-                            </span>
-                            <div className="font-medium">{p.district ? `${p.district}, ` : ''}{p.location}</div>
-                            {(p.houseName || p.postOffice) && (
-                              <div className="text-[11px] text-[var(--admin-gold-text)]">
-                                {[p.houseName, p.postOffice, p.pincode].filter(Boolean).join(", ")}
-                              </div>
-                            )}
-                          </td>
-                          <td role="cell" className="px-4 py-3 text-left lg:text-center">
-                            {p.status === "rejected" ? (
-                              <div className="flex flex-col items-start gap-1 lg:items-center">
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] font-bold bg-[var(--admin-surface)] text-[var(--admin-gold-ink)] border border-[var(--admin-border)]">
-                                  <XCircle size={12} />
-                                  <span>Rejected</span>
-                                </span>
-                                <button
-                                  onClick={() =>
-                                    handleApproveProfile(p.id, p.name)
-                                  }
-                                  className="text-[12px] text-[var(--admin-gold-ink)] hover:underline font-semibold cursor-pointer"
-                                  title="Re-approve application"
-                                >
-                                  Re-Approve
-                                </button>
-                              </div>
-                            ) : p.isApproved || p.verified ? (
-                              <div className="flex flex-col items-start gap-1 lg:items-center">
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-semibold bg-[var(--admin-surface)] text-[var(--admin-gold-ink)] border border-[var(--admin-border)]">
-                                  <CheckCircle2 size={12} />
-                                  <span>Approved</span>
-                                </span>
-                                <button
-                                  onClick={() =>
-                                    handleResendApproval(p.id, p.name)
-                                  }
-                                  className="text-[11px] text-[var(--admin-gold-ink)] hover:underline font-medium cursor-pointer"
-                                  title="Resend temporary login credentials email"
-                                >
-                                  Resend Email
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="flex flex-wrap items-center gap-1.5 lg:justify-center">
-                                <button
-                                  onClick={() =>
-                                    handleApproveProfile(p.id, p.name)
-                                  }
-                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[12px] font-bold bg-[var(--admin-gold-strong)] hover:bg-[var(--admin-gold-strong-hover)] text-white shadow-xs transition cursor-pointer"
-                                  title="Approve user, hash temporary password & send approval email"
-                                >
-                                  <CheckCircle2 size={13} />
-                                  <span>Approve</span>
-                                </button>
-                                <button
-                                  onClick={() =>
-                                    handleRejectProfile(p.id, p.name)
-                                  }
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[12px] font-semibold bg-[var(--admin-surface)] hover:bg-[var(--admin-surface)] text-[var(--admin-gold-text)] border border-[var(--admin-border)] transition cursor-pointer"
-                                  title="Reject registration & notify applicant"
-                                >
-                                  <XCircle size={13} />
-                                  <span>Reject</span>
-                                </button>
-                              </div>
-                            )}
-                          </td>
-                          <td role="cell" className="px-4 py-3 text-right">
-                            <div className="flex flex-wrap items-center gap-1.5 lg:justify-end">
-                              <button
-                                onClick={() => {
-                                  navigate(`/profile/${p.id}`);
-                                }}
-                                className="p-2.5 lg:p-1.5 rounded text-[var(--admin-gold-text)] hover:text-[var(--admin-gold-ink)] hover:bg-[var(--admin-gold)]/15 transition cursor-pointer flex items-center gap-1"
-                                title="View Complete Profile"
-                              >
-                                <Eye size={15} />
-                              </button>
-                              <button
-                                onClick={() => setEditingProfile(p)}
-                                className="p-2.5 lg:p-1.5 rounded text-[var(--admin-gold-text)] hover:text-[var(--admin-gold-ink)] hover:bg-[var(--admin-surface)] transition cursor-pointer"
-                                title="Edit Profile"
-                              >
-                                <Edit3 size={15} />
-                              </button>
-                              <button
-                                onClick={() =>
-                                  promptDeleteProfile(p.id, p.name)
-                                }
-                                className="p-2.5 lg:p-1.5 rounded text-[var(--admin-gold-text)] hover:text-[var(--admin-gold-text)] hover:bg-[var(--admin-surface)] transition cursor-pointer"
-                                title="Delete Profile"
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* TAB 2: LEADS & INQUIRIES */}
-        {activeTab === "inquiries" && (
-          <div className="space-y-4">
-            <div className="bg-white p-4 rounded-xl border border-[var(--admin-border)] shadow-sm flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-xl text-[var(--admin-gold-ink)]">
-                  Website Inquiries & Search Leads
-                </h3>
-                <p className="text-xs text-[var(--admin-gold-text)]">
-                  Live submissions received through the homepage search bar and
-                  registration links.
-                </p>
-              </div>
-              <span className="px-3 py-1 rounded-full bg-[var(--admin-gold-strong)] text-white text-xs font-semibold">
-                {inquiries.length} Total Leads
-              </span>
+      {/* TAB 2: LEADS & INQUIRIES */}
+      {activeTab === "inquiries" && (
+        <div className="space-y-4">
+          <div className="bg-white p-4 rounded-xl border border-[var(--admin-border)] shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-xl text-[var(--admin-gold-ink)]">
+                Website Inquiries & Search Leads
+              </h3>
+              <p className="text-xs text-[var(--admin-gold-text)]">
+                Live submissions received through the homepage search bar and
+                registration links.
+              </p>
             </div>
+            <span className="px-3 py-1 rounded-full bg-[var(--admin-gold-strong)] text-white text-xs font-semibold">
+              {inquiries.length} Total Leads
+            </span>
+          </div>
 
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {inquiries.length === 0 ? (
-                <div className="col-span-full py-12 text-center text-[var(--admin-gold-text)] bg-white rounded-xl border border-[var(--admin-border)]">
-                  No inquiries recorded yet. Test by submitting from the home
-                  page!
-                </div>
-              ) : (
-                inquiries.map((inq) => (
-                  <div
-                    key={inq.id}
-                    className="min-w-0 wrap-anywhere bg-white p-4 sm:p-5 rounded-xl border border-[var(--admin-border)] shadow-sm space-y-3"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[12px] font-bold text-[var(--admin-gold-text)]">
-                        {inq.id}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded text-[12px] font-semibold ${
-                          inq.status === "New"
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {inquiries.length === 0 ? (
+              <div className="col-span-full py-12 text-center text-[var(--admin-gold-text)] bg-white rounded-xl border border-[var(--admin-border)]">
+                No inquiries recorded yet. Test by submitting from the home
+                page!
+              </div>
+            ) : (
+              inquiries.map((inq) => (
+                <div
+                  key={inq.id}
+                  className="min-w-0 wrap-anywhere bg-white p-4 sm:p-5 rounded-xl border border-[var(--admin-border)] shadow-sm space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-[12px] font-bold text-[var(--admin-gold-text)]">
+                      {inq.id}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded text-[12px] font-semibold ${
+                        inq.status === "New"
+                          ? "bg-[var(--admin-surface)] text-[var(--admin-gold-ink)]"
+                          : inq.status === "Contacted"
                             ? "bg-[var(--admin-surface)] text-[var(--admin-gold-ink)]"
-                            : inq.status === "Contacted"
-                              ? "bg-[var(--admin-surface)] text-[var(--admin-gold-ink)]"
-                              : "bg-[var(--admin-surface)] text-[var(--admin-gold-ink)]"
-                        }`}
-                      >
-                        {inq.status}
-                      </span>
-                    </div>
-
-                    <div>
-                      <h4 className="card-title text-[var(--admin-gold-ink)] text-sm">
-                        {inq.name}
-                      </h4>
-                      <p className="text-xs text-[var(--admin-gold-text)] mt-0.5">
-                        Looking for a{" "}
-                        <b className="text-[var(--admin-gold-ink)]">{inq.lookingFor}</b> · Aged{" "}
-                        {inq.ageRange}
-                      </p>
-                    </div>
-
-                    <div className="text-xs text-[var(--admin-gold-text)] space-y-1 bg-[var(--admin-surface)] p-2.5 rounded-lg border border-[var(--admin-border)]/60">
-                      <div>
-                        <b>Religion:</b> {inq.religion || "Any"}
-                      </div>
-                      <div>
-                        <b>Mother Tongue:</b> {inq.motherTongue || "Any"}
-                      </div>
-                      {inq.phone && (
-                        <div className="flex items-center gap-1.5 text-[var(--admin-gold-ink)]">
-                          <Phone size={12} className="text-[var(--admin-gold-text)]" />{" "}
-                          {inq.phone}
-                        </div>
-                      )}
-                      {inq.email && (
-                        <div className="flex items-center gap-1.5 text-[var(--admin-gold-ink)]">
-                          <Mail size={12} className="text-[var(--admin-gold-text)]" />{" "}
-                          {inq.email}
-                        </div>
-                      )}
-                      <div className="flex items-center gap-1 text-[12px] text-[var(--admin-gold-text)] pt-1">
-                        <Calendar size={11} />{" "}
-                        {new Date(inq.date).toLocaleDateString()}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between pt-2 border-t border-[var(--admin-border)]">
-                      <select
-                        value={inq.status}
-                        onChange={(e) =>
-                          handleInquiryStatus(inq.id, e.target.value)
-                        }
-                        className="text-xs px-2 py-1 rounded border border-[var(--admin-border)] bg-white cursor-pointer"
-                      >
-                        <option value="New">Mark New</option>
-                        <option value="Contacted">Mark Contacted</option>
-                        <option value="Closed">Mark Closed</option>
-                      </select>
-
-                      <button
-                        onClick={() => promptDeleteInquiry(inq.id, inq.name)}
-                        className="text-[var(--admin-gold-text)] hover:text-[var(--admin-gold-text)] p-1 cursor-pointer transition"
-                        title="Delete Inquiry"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 3: NOTIFICATIONS & LIVE ACTIVITY STREAM */}
-        {activeTab === "notifications" && (
-          <div className="space-y-6">
-            {/* Header banner */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 sm:p-6 rounded-xl border border-[var(--admin-border)] shadow-sm">
-              <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--admin-gold-strong)] text-white flex-shrink-0 shadow-md">
-                  <BellRing size={24} />
-                </div>
-                <div>
-                  <h3 className="text-xl sm:text-2xl text-[var(--admin-gold-ink)]">
-                    Notification Center
-                  </h3>
-                  <p className="text-xs text-[var(--admin-gold-text)] mt-0.5">
-                    Real-time stream of member registrations, inquiry leads, and
-                    platform activity.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  onClick={markAllNotificationsAsRead}
-                  disabled={notifications.filter((n) => !n.isRead).length === 0}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white border border-[var(--admin-border)] hover:bg-[var(--admin-surface)] text-[var(--admin-gold-ink)] transition cursor-pointer disabled:opacity-40"
-                >
-                  <Check size={14} className="text-[var(--admin-gold-text)]" />
-                  <span>Mark All Read</span>
-                </button>
-                <button
-                  onClick={clearAllNotifications}
-                  disabled={notifications.length === 0}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-[var(--admin-gold-text)] hover:bg-[var(--admin-surface)] border border-[var(--admin-border)] transition cursor-pointer disabled:opacity-40"
-                >
-                  <Trash2 size={14} />
-                  <span>Clear All</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Filter Pills */}
-            <div className="flex flex-wrap items-center gap-2">
-              {[
-                {
-                  id: "all",
-                  label: `All Registrations (${notifications.length})`,
-                },
-                {
-                  id: "unread",
-                  label: `Unread (${notifications.filter((n) => !n.isRead).length})`,
-                },
-                {
-                  id: "read",
-                  label: `Read (${notifications.filter((n) => n.isRead).length})`,
-                },
-              ].map((f) => (
-                <button
-                  key={f.id}
-                  onClick={() => setNotifFilter(f.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                    notifFilter === f.id
-                      ? "bg-[var(--admin-gold-strong)] text-white shadow-xs"
-                      : "bg-white text-[var(--admin-gold-text)] border border-[var(--admin-border)] hover:bg-[var(--admin-surface)]"
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Notification Stream Cards */}
-            <div className="space-y-3">
-              {notifications.filter((n) => {
-                if (notifFilter === "unread") return !n.isRead;
-                if (notifFilter === "read") return n.isRead;
-                return true;
-              }).length === 0 ? (
-                <div className="bg-white rounded-xl border border-[var(--admin-border)] p-12 text-center text-[var(--admin-gold-text)]">
-                  <Bell size={36} className="mx-auto mb-3 text-[var(--admin-gold-text)]" />
-                  <p className="text-sm font-semibold text-[var(--admin-gold-text)]">
-                    No notifications found
-                  </p>
-                  <p className="text-xs text-[var(--admin-gold-text)] mt-1">
-                    When users register on the home page or submit inquiries,
-                    pop messages and logs will appear here.
-                  </p>
-                </div>
-              ) : (
-                notifications
-                  .filter((n) => {
-                    if (notifFilter === "unread") return !n.isRead;
-                    if (notifFilter !== "all") return n.type === notifFilter;
-                    return true;
-                  })
-                  .map((notif) => (
-                    <div
-                      key={notif.id}
-                      onClick={() => markNotificationAsRead(notif.id)}
-                      className={`flex items-start justify-between flex-wrap gap-3 p-3 sm:flex-nowrap sm:gap-4 sm:p-4 rounded-xl border transition cursor-pointer ${
-                        notif.type === "security_alert"
-                          ? "bg-red-50/80 border-red-300 shadow-sm ring-1 ring-red-400/40"
-                          : !notif.isRead
-                            ? "bg-white border-[var(--admin-gold)] shadow-sm ring-1 ring-[var(--admin-gold)]/30"
-                            : "bg-white/70 border-[var(--admin-border)] hover:bg-white"
+                            : "bg-[var(--admin-surface)] text-[var(--admin-gold-ink)]"
                       }`}
                     >
-                      <div className="flex min-w-0 flex-1 basis-full items-start gap-3 sm:basis-auto">
-                        <div className={`p-2.5 rounded-xl flex-shrink-0 ${
+                      {inq.status}
+                    </span>
+                  </div>
+
+                  <div>
+                    <h4 className="card-title text-[var(--admin-gold-ink)] text-sm">
+                      {inq.name}
+                    </h4>
+                    <p className="text-xs text-[var(--admin-gold-text)] mt-0.5">
+                      Looking for a{" "}
+                      <b className="text-[var(--admin-gold-ink)]">
+                        {inq.lookingFor}
+                      </b>{" "}
+                      · Aged {inq.ageRange}
+                    </p>
+                  </div>
+
+                  <div className="text-xs text-[var(--admin-gold-text)] space-y-1 bg-[var(--admin-surface)] p-2.5 rounded-lg border border-[var(--admin-border)]/60">
+                    <div>
+                      <b>Religion:</b> {inq.religion || "Any"}
+                    </div>
+                    <div>
+                      <b>Mother Tongue:</b> {inq.motherTongue || "Any"}
+                    </div>
+                    {inq.phone && (
+                      <div className="flex items-center gap-1.5 text-[var(--admin-gold-ink)]">
+                        <Phone
+                          size={12}
+                          className="text-[var(--admin-gold-text)]"
+                        />{" "}
+                        {inq.phone}
+                      </div>
+                    )}
+                    {inq.email && (
+                      <div className="flex items-center gap-1.5 text-[var(--admin-gold-ink)]">
+                        <Mail
+                          size={12}
+                          className="text-[var(--admin-gold-text)]"
+                        />{" "}
+                        {inq.email}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-1 text-[12px] text-[var(--admin-gold-text)] pt-1">
+                      <Calendar size={11} />{" "}
+                      {new Date(inq.date).toLocaleDateString()}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-[var(--admin-border)]">
+                    <select
+                      value={inq.status}
+                      onChange={(e) =>
+                        handleInquiryStatus(inq.id, e.target.value)
+                      }
+                      className="text-xs px-2 py-1 rounded border border-[var(--admin-border)] bg-white cursor-pointer"
+                    >
+                      <option value="New">Mark New</option>
+                      <option value="Contacted">Mark Contacted</option>
+                      <option value="Closed">Mark Closed</option>
+                    </select>
+
+                    <button
+                      onClick={() => promptDeleteInquiry(inq.id, inq.name)}
+                      className="text-[var(--admin-gold-text)] hover:text-[var(--admin-gold-text)] p-1 cursor-pointer transition"
+                      title="Delete Inquiry"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: NOTIFICATIONS & LIVE ACTIVITY STREAM */}
+      {activeTab === "notifications" && (
+        <div className="space-y-6">
+          {/* Header banner */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 sm:p-6 rounded-xl border border-[var(--admin-border)] shadow-sm">
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--admin-gold-strong)] text-white flex-shrink-0 shadow-md">
+                <BellRing size={24} />
+              </div>
+              <div>
+                <h3 className="text-xl sm:text-2xl text-[var(--admin-gold-ink)]">
+                  Notification Center
+                </h3>
+                <p className="text-xs text-[var(--admin-gold-text)] mt-0.5">
+                  Real-time stream of member registrations, inquiry leads, and
+                  platform activity.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={markAllNotificationsAsRead}
+                disabled={notifications.filter((n) => !n.isRead).length === 0}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white border border-[var(--admin-border)] hover:bg-[var(--admin-surface)] text-[var(--admin-gold-ink)] transition cursor-pointer disabled:opacity-40"
+              >
+                <Check size={14} className="text-[var(--admin-gold-text)]" />
+                <span>Mark All Read</span>
+              </button>
+              <button
+                onClick={clearAllNotifications}
+                disabled={notifications.length === 0}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-[var(--admin-gold-text)] hover:bg-[var(--admin-surface)] border border-[var(--admin-border)] transition cursor-pointer disabled:opacity-40"
+              >
+                <Trash2 size={14} />
+                <span>Clear All</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Filter Pills */}
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              {
+                id: "all",
+                label: `All Registrations (${notifications.length})`,
+              },
+              {
+                id: "unread",
+                label: `Unread (${notifications.filter((n) => !n.isRead).length})`,
+              },
+              {
+                id: "read",
+                label: `Read (${notifications.filter((n) => n.isRead).length})`,
+              },
+            ].map((f) => (
+              <button
+                key={f.id}
+                onClick={() => setNotifFilter(f.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  notifFilter === f.id
+                    ? "bg-[var(--admin-gold-strong)] text-white shadow-xs"
+                    : "bg-white text-[var(--admin-gold-text)] border border-[var(--admin-border)] hover:bg-[var(--admin-surface)]"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Notification Stream Cards */}
+          <div className="space-y-3">
+            {notifications.filter((n) => {
+              if (notifFilter === "unread") return !n.isRead;
+              if (notifFilter === "read") return n.isRead;
+              return true;
+            }).length === 0 ? (
+              <div className="bg-white rounded-xl border border-[var(--admin-border)] p-12 text-center text-[var(--admin-gold-text)]">
+                <Bell
+                  size={36}
+                  className="mx-auto mb-3 text-[var(--admin-gold-text)]"
+                />
+                <p className="text-sm font-semibold text-[var(--admin-gold-text)]">
+                  No notifications found
+                </p>
+                <p className="text-xs text-[var(--admin-gold-text)] mt-1">
+                  When users register on the home page or submit inquiries, pop
+                  messages and logs will appear here.
+                </p>
+              </div>
+            ) : (
+              notifications
+                .filter((n) => {
+                  if (notifFilter === "unread") return !n.isRead;
+                  if (notifFilter !== "all") return n.type === notifFilter;
+                  return true;
+                })
+                .map((notif) => (
+                  <div
+                    key={notif.id}
+                    onClick={() => markNotificationAsRead(notif.id)}
+                    className={`flex items-start justify-between flex-wrap gap-3 p-3 sm:flex-nowrap sm:gap-4 sm:p-4 rounded-xl border transition cursor-pointer ${
+                      notif.type === "security_alert"
+                        ? "bg-red-50/80 border-red-300 shadow-sm ring-1 ring-red-400/40"
+                        : !notif.isRead
+                          ? "bg-white border-[var(--admin-gold)] shadow-sm ring-1 ring-[var(--admin-gold)]/30"
+                          : "bg-white/70 border-[var(--admin-border)] hover:bg-white"
+                    }`}
+                  >
+                    <div className="flex min-w-0 flex-1 basis-full items-start gap-3 sm:basis-auto">
+                      <div
+                        className={`p-2.5 rounded-xl flex-shrink-0 ${
                           notif.type === "security_alert"
                             ? "bg-red-600 text-white"
                             : "bg-[var(--admin-gold-strong)] text-white"
-                        }`}>
-                          {notif.type === "security_alert" ? (
-                            <ShieldAlert size={18} />
-                          ) : notif.type === "registration" ? (
-                            <UserPlus size={18} />
-                          ) : notif.type === "inquiry" ? (
-                            <MessageSquare size={18} />
-                          ) : notif.type === "verified" ? (
-                            <ShieldCheck size={18} />
-                          ) : notif.type === "delete" ? (
-                            <Trash2 size={18} />
-                          ) : (
-                            <Bell size={18} />
-                          )}
-                        </div>
-
-                        <div className="flex-1 min-w-0 wrap-anywhere">
-                          <div className="flex items-center gap-2">
-                            <h4 className="card-title text-xs sm:text-sm text-[var(--admin-gold-ink)]">
-                              {notif.title}
-                            </h4>
-                            {!notif.isRead && (
-                              <span
-                                className="h-2 w-2 rounded-full bg-[var(--admin-gold-strong)] inline-block"
-                                title="Unread"
-                              />
-                            )}
-                          </div>
-                          <p className="text-xs text-[var(--admin-gold-text)] mt-1 leading-relaxed">
-                            {notif.message}
-                          </p>
-                          <div className="flex items-center gap-3 mt-2 text-[12px] text-[var(--admin-gold-text)]">
-                            <span>
-                              {new Date(notif.timestamp).toLocaleString()}
-                            </span>
-                            {notif.action && (
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  markNotificationAsRead(notif.id);
-                                  if (notif.action.tab) {
-                                    const targetTab = notif.action.tab === "profiles" ? "dashboard" : notif.action.tab;
-                                    navigate(`/admin/${targetTab}`);
-                                  }
-                                  if (notif.action.search)
-                                    setSearchQuery(notif.action.search);
-                                }}
-                                className="font-semibold text-[var(--admin-gold-ink)] hover:underline cursor-pointer"
-                              >
-                                Go to{" "}
-                                {notif.action.tab === "profiles"
-                                  ? "Profiles"
-                                  : "Leads"}{" "}
-                                →
-                              </button>
-                            )}
-                          </div>
-                        </div>
+                        }`}
+                      >
+                        {notif.type === "security_alert" ? (
+                          <ShieldAlert size={18} />
+                        ) : notif.type === "registration" ? (
+                          <UserPlus size={18} />
+                        ) : notif.type === "inquiry" ? (
+                          <MessageSquare size={18} />
+                        ) : notif.type === "verified" ? (
+                          <ShieldCheck size={18} />
+                        ) : notif.type === "delete" ? (
+                          <Trash2 size={18} />
+                        ) : (
+                          <Bell size={18} />
+                        )}
                       </div>
 
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          deleteNotification(notif.id);
-                        }}
-                        className="text-[var(--admin-gold-text)] hover:text-[var(--admin-gold-text)] p-1 rounded-full cursor-pointer transition"
-                        title="Delete notification"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      <div className="flex-1 min-w-0 wrap-anywhere">
+                        <div className="flex items-center gap-2">
+                          <h4 className="card-title text-xs sm:text-sm text-[var(--admin-gold-ink)]">
+                            {notif.title}
+                          </h4>
+                          {!notif.isRead && (
+                            <span
+                              className="h-2 w-2 rounded-full bg-[var(--admin-gold-strong)] inline-block"
+                              title="Unread"
+                            />
+                          )}
+                        </div>
+                        <p className="text-xs text-[var(--admin-gold-text)] mt-1 leading-relaxed">
+                          {notif.message}
+                        </p>
+                        <div className="flex items-center gap-3 mt-2 text-[12px] text-[var(--admin-gold-text)]">
+                          <span>
+                            {new Date(notif.timestamp).toLocaleString()}
+                          </span>
+                          {notif.action && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                markNotificationAsRead(notif.id);
+                                if (notif.action.tab) {
+                                  const targetTab =
+                                    notif.action.tab === "profiles"
+                                      ? "dashboard"
+                                      : notif.action.tab;
+                                  navigate(`/admin/${targetTab}`);
+                                }
+                                if (notif.action.search)
+                                  setSearchQuery(notif.action.search);
+                              }}
+                              className="font-semibold text-[var(--admin-gold-ink)] hover:underline cursor-pointer"
+                            >
+                              Go to{" "}
+                              {notif.action.tab === "profiles"
+                                ? "Profiles"
+                                : "Leads"}{" "}
+                              →
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                  ))
-              )}
+
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteNotification(notif.id);
+                      }}
+                      className="text-[var(--admin-gold-text)] hover:text-[var(--admin-gold-text)] p-1 rounded-full cursor-pointer transition"
+                      title="Delete notification"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: PLATFORM STATS & METRICS */}
+      {activeTab === "settings" && (
+        <div className="max-w-2xl bg-white p-6 rounded-xl border border-[var(--admin-border)] shadow-sm">
+          <h3 className="text-xl text-[var(--admin-gold-ink)]">
+            Homepage Statistics Control
+          </h3>
+          <p className="text-xs text-[var(--admin-gold-text)] mt-1 mb-6">
+            Update the animated numbers displayed in the live website's
+            statistics counter cards.
+          </p>
+
+          <form onSubmit={handleSaveStats} className="space-y-4">
+            <div>
+              <label className="block text-xs text-[var(--admin-gold-ink)] mb-1">
+                Verified Profiles (Target Number for %)
+              </label>
+              <input
+                type="number"
+                value={editStats.verifiedProfiles}
+                onChange={(e) =>
+                  setEditStats({
+                    ...editStats,
+                    verifiedProfiles: Number(e.target.value),
+                  })
+                }
+                className="w-full px-3 py-2 rounded-lg border border-[var(--admin-border)] text-sm focus:outline-none focus:border-[var(--admin-gold-ink)]"
+              />
             </div>
-          </div>
-        )}
 
-        {/* TAB 4: PLATFORM STATS & METRICS */}
-        {activeTab === "settings" && (
-          <div className="max-w-2xl bg-white p-6 rounded-xl border border-[var(--admin-border)] shadow-sm">
-            <h3 className="text-xl text-[var(--admin-gold-ink)]">
-              Homepage Statistics Control
-            </h3>
-            <p className="text-xs text-[var(--admin-gold-text)] mt-1 mb-6">
-              Update the animated numbers displayed in the live website's
-              statistics counter cards.
-            </p>
+            <div>
+              <label className="block text-xs text-[var(--admin-gold-ink)] mb-1">
+                Happy Connections (Target Number for +)
+              </label>
+              <input
+                type="number"
+                value={editStats.happyConnections}
+                onChange={(e) =>
+                  setEditStats({
+                    ...editStats,
+                    happyConnections: Number(e.target.value),
+                  })
+                }
+                className="w-full px-3 py-2 rounded-lg border border-[var(--admin-border)] text-sm focus:outline-none focus:border-[var(--admin-gold-ink)]"
+              />
+            </div>
 
-            <form onSubmit={handleSaveStats} className="space-y-4">
-              <div>
-                <label className="block text-xs text-[var(--admin-gold-ink)] mb-1">
-                  Verified Profiles (Target Number for %)
-                </label>
-                <input
-                  type="number"
-                  value={editStats.verifiedProfiles}
-                  onChange={(e) =>
-                    setEditStats({
-                      ...editStats,
-                      verifiedProfiles: Number(e.target.value),
-                    })
-                  }
-                  className="w-full px-3 py-2 rounded-lg border border-[var(--admin-border)] text-sm focus:outline-none focus:border-[var(--admin-gold-ink)]"
-                />
-              </div>
+            <div>
+              <label className="block text-xs text-[var(--admin-gold-ink)] mb-1">
+                Registered Members (Target Number for K+)
+              </label>
+              <input
+                type="number"
+                value={editStats.registeredMembers}
+                onChange={(e) =>
+                  setEditStats({
+                    ...editStats,
+                    registeredMembers: Number(e.target.value),
+                  })
+                }
+                className="w-full px-3 py-2 rounded-lg border border-[var(--admin-border)] text-sm focus:outline-none focus:border-[var(--admin-gold-ink)]"
+              />
+            </div>
 
-              <div>
-                <label className="block text-xs text-[var(--admin-gold-ink)] mb-1">
-                  Happy Connections (Target Number for +)
-                </label>
-                <input
-                  type="number"
-                  value={editStats.happyConnections}
-                  onChange={(e) =>
-                    setEditStats({
-                      ...editStats,
-                      happyConnections: Number(e.target.value),
-                    })
-                  }
-                  className="w-full px-3 py-2 rounded-lg border border-[var(--admin-border)] text-sm focus:outline-none focus:border-[var(--admin-gold-ink)]"
-                />
-              </div>
+            <div>
+              <label className="block text-xs text-[var(--admin-gold-ink)] mb-1">
+                Trusted Experience (Target Number for +)
+              </label>
+              <input
+                type="number"
+                value={editStats.trustedExperience}
+                onChange={(e) =>
+                  setEditStats({
+                    ...editStats,
+                    trustedExperience: Number(e.target.value),
+                  })
+                }
+                className="w-full px-3 py-2 rounded-lg border border-[var(--admin-border)] text-sm focus:outline-none focus:border-[var(--admin-gold-ink)]"
+              />
+            </div>
 
-              <div>
-                <label className="block text-xs text-[var(--admin-gold-ink)] mb-1">
-                  Registered Members (Target Number for K+)
-                </label>
-                <input
-                  type="number"
-                  value={editStats.registeredMembers}
-                  onChange={(e) =>
-                    setEditStats({
-                      ...editStats,
-                      registeredMembers: Number(e.target.value),
-                    })
-                  }
-                  className="w-full px-3 py-2 rounded-lg border border-[var(--admin-border)] text-sm focus:outline-none focus:border-[var(--admin-gold-ink)]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs text-[var(--admin-gold-ink)] mb-1">
-                  Trusted Experience (Target Number for +)
-                </label>
-                <input
-                  type="number"
-                  value={editStats.trustedExperience}
-                  onChange={(e) =>
-                    setEditStats({
-                      ...editStats,
-                      trustedExperience: Number(e.target.value),
-                    })
-                  }
-                  className="w-full px-3 py-2 rounded-lg border border-[var(--admin-border)] text-sm focus:outline-none focus:border-[var(--admin-gold-ink)]"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="mt-4 min-h-11 w-full px-4 py-2.5 sm:w-auto sm:px-6 rounded-lg bg-[var(--admin-gold-strong)] hover:bg-[var(--admin-gold-strong-hover)] text-white font-semibold text-xs transition cursor-pointer shadow"
-              >
-                Save Platform Stats
-              </button>
-            </form>
-          </div>
-        )}
-        {/* TAB 5: HAPPY COUPLES GALLERY */}
-        {activeTab === "happy-couples" && (
-          <AdminHappyCouplesTab
-            couples={happyCouples}
-            token={token}
-            fetchAsAdmin={fetchAsAdmin}
-            onRefresh={() => fetchData(true)}
-            showToast={showToast}
-          />
-        )}
+            <button
+              type="submit"
+              className="mt-4 min-h-11 w-full px-4 py-2.5 sm:w-auto sm:px-6 rounded-lg bg-[var(--admin-gold-strong)] hover:bg-[var(--admin-gold-strong-hover)] text-white font-semibold text-xs transition cursor-pointer shadow"
+            >
+              Save Platform Stats
+            </button>
+          </form>
+        </div>
+      )}
+      {/* TAB 5: HAPPY COUPLES GALLERY */}
+      {activeTab === "happy-couples" && (
+        <AdminHappyCouplesTab
+          couples={happyCouples}
+          token={token}
+          fetchAsAdmin={fetchAsAdmin}
+          onRefresh={() => fetchData(true)}
+          showToast={showToast}
+        />
+      )}
 
       {/* Candidate card upload */}
       {bulkUploadOpen && (
@@ -1511,9 +1667,7 @@ export default function AdminPage({ activeTab = "profiles" }) {
               </div>
 
               <div>
-                <label className="block mb-1">
-                  Marriage Type
-                </label>
+                <label className="block mb-1">Marriage Type</label>
                 <select
                   value={
                     editingProfile.marriageType ||
@@ -1575,9 +1729,13 @@ export default function AdminPage({ activeTab = "profiles" }) {
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block mb-1">Star / Nakshatram (നക്ഷത്രം)</label>
+                  <label className="block mb-1">
+                    Star / Nakshatram (നക്ഷത്രം)
+                  </label>
                   <select
-                    value={editingProfile.star || editingProfile.nakshatra || ""}
+                    value={
+                      editingProfile.star || editingProfile.nakshatra || ""
+                    }
                     onChange={(e) =>
                       setEditingProfile({
                         ...editingProfile,
@@ -1589,7 +1747,7 @@ export default function AdminPage({ activeTab = "profiles" }) {
                   >
                     <option value="">Select Nakshatram</option>
                     {KERALA_NAKSHATRAS.map((n) => (
-                      <option key={n} value={n.split(' ')[0]}>
+                      <option key={n} value={n.split(" ")[0]}>
                         {n}
                       </option>
                     ))}
@@ -1732,7 +1890,9 @@ export default function AdminPage({ activeTab = "profiles" }) {
                   />
                 </div>
                 <div>
-                  <label className="block mb-1">Secondary / WhatsApp Phone</label>
+                  <label className="block mb-1">
+                    Secondary / WhatsApp Phone
+                  </label>
                   <input
                     type="text"
                     value={editingProfile.secondaryPhone || ""}
@@ -1812,7 +1972,7 @@ export default function AdminPage({ activeTab = "profiles" }) {
               <div>
                 <label className="block mb-1">Photo Privacy Level</label>
                 <select
-                  value={editingProfile.photoPrivacy || 'public'}
+                  value={editingProfile.photoPrivacy || "public"}
                   onChange={(e) =>
                     setEditingProfile({
                       ...editingProfile,
@@ -1821,8 +1981,12 @@ export default function AdminPage({ activeTab = "profiles" }) {
                   }
                   className="w-full px-3 py-2 rounded border border-[var(--admin-border)] bg-white text-xs sm:text-sm"
                 >
-                  <option value="public">Public (Visible with dynamic watermark)</option>
-                  <option value="blurred_until_approved">Blurred Until Approved (Privacy Shield)</option>
+                  <option value="public">
+                    Public (Visible with dynamic watermark)
+                  </option>
+                  <option value="blurred_until_approved">
+                    Blurred Until Approved (Privacy Shield)
+                  </option>
                   <option value="private">Private (Request required)</option>
                 </select>
               </div>
@@ -1840,10 +2004,7 @@ export default function AdminPage({ activeTab = "profiles" }) {
                   }
                   className="rounded text-[var(--admin-gold-ink)]"
                 />
-                <label
-                  htmlFor="editVerifiedCheck"
-                  className="cursor-pointer"
-                >
+                <label htmlFor="editVerifiedCheck" className="cursor-pointer">
                   Verified Profile
                 </label>
               </div>
@@ -1913,7 +2074,10 @@ export default function AdminPage({ activeTab = "profiles" }) {
                 : "Account Approved"}
             </h3>
             <p className="mt-1 text-xs text-center text-[var(--admin-gold-text)]">
-              Member: <b className="text-[var(--admin-gold-ink)]">{approvalModal.name}</b>
+              Member:{" "}
+              <b className="text-[var(--admin-gold-ink)]">
+                {approvalModal.name}
+              </b>
               {approvalModal.email && <span> ({approvalModal.email})</span>}
             </p>
 
@@ -1960,7 +2124,10 @@ export default function AdminPage({ activeTab = "profiles" }) {
 
             <div className="mt-4 p-3 bg-[var(--admin-surface)]/70 border border-[var(--admin-border)] rounded-xl text-xs text-[var(--admin-gold-ink)] space-y-1">
               <div className="flex items-center gap-1.5 font-bold text-[var(--admin-gold-ink)]">
-                <CheckCircle2 size={14} className="text-[var(--admin-gold-text)]" />
+                <CheckCircle2
+                  size={14}
+                  className="text-[var(--admin-gold-text)]"
+                />
                 <span>Nodemailer Dispatched</span>
               </div>
               <p className="text-[13px] leading-relaxed text-[var(--admin-gold-ink)]">
@@ -1996,7 +2163,10 @@ export default function AdminPage({ activeTab = "profiles" }) {
                 : "Account Approved"}
             </h3>
             <p className="mt-1 text-xs text-center text-[var(--admin-gold-text)]">
-              Member: <b className="text-[var(--admin-gold-ink)]">{approvalModal.name}</b>
+              Member:{" "}
+              <b className="text-[var(--admin-gold-ink)]">
+                {approvalModal.name}
+              </b>
               {approvalModal.email && <span> ({approvalModal.email})</span>}
             </p>
 
@@ -2043,7 +2213,10 @@ export default function AdminPage({ activeTab = "profiles" }) {
 
             <div className="mt-4 p-3 bg-[var(--admin-surface)]/70 border border-[var(--admin-border)] rounded-xl text-xs text-[var(--admin-gold-ink)] space-y-1">
               <div className="flex items-center gap-1.5 font-bold text-[var(--admin-gold-ink)]">
-                <CheckCircle2 size={14} className="text-[var(--admin-gold-text)]" />
+                <CheckCircle2
+                  size={14}
+                  className="text-[var(--admin-gold-text)]"
+                />
                 <span>Nodemailer Dispatched</span>
               </div>
               <p className="text-[13px] leading-relaxed text-[var(--admin-gold-ink)]">
