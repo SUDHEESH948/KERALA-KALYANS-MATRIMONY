@@ -56,6 +56,7 @@ export default function RegisterModal({
   const [informerName, setInformerName] = useState("");
   const [informerRelation, setInformerRelation] = useState("Parent (Father / Mother)");
   const [phone, setPhone] = useState("");
+  const [additionalPhones, setAdditionalPhones] = useState([]);
   const [bookNo, setBookNo] = useState("");
   const [email, setEmail] = useState("");
   const [photo, setPhoto] = useState("");
@@ -172,6 +173,8 @@ export default function RegisterModal({
         informerRelation: informerRelation.trim(),
         email: email.trim().toLowerCase(),
         phone: phone.trim(),
+        secondaryPhone: additionalPhones.map((n) => n.trim()).find(Boolean) || "",
+        additionalPhones: additionalPhones.map((n) => n.trim()).filter(Boolean),
         bookNo: bookNo.trim(),
         photo:
           photo ||
@@ -263,6 +266,7 @@ export default function RegisterModal({
     setInformerName("");
     setBookNo("");
     setPhone("");
+    setAdditionalPhones([]);
     setEmail("");
     setPhoto("");
     setPhotoPreview("");
@@ -896,6 +900,59 @@ export default function RegisterModal({
                         className={controlClass}
                       />
                     </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-gray-700">
+                        Additional Phone Numbers (Optional)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          additionalPhones.length < 5 &&
+                          setAdditionalPhones([...additionalPhones, ""])
+                        }
+                        className="text-xs font-semibold text-[#701C35] hover:underline cursor-pointer"
+                      >
+                        + Add Number
+                      </button>
+                    </div>
+                    {additionalPhones.map((extra, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <div className="relative flex-1">
+                          <Phone
+                            size={14}
+                            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                          />
+                          <input
+                            type="tel"
+                            value={extra}
+                            onChange={(e) =>
+                              setAdditionalPhones(
+                                additionalPhones.map((val, i) =>
+                                  i === idx ? e.target.value : val
+                                )
+                              )
+                            }
+                            placeholder={`Alternate number ${idx + 1}`}
+                            className={iconControlClass}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAdditionalPhones(
+                              additionalPhones.filter((_, i) => i !== idx)
+                            )
+                          }
+                          className="p-2 rounded-lg border border-gray-200 text-gray-500 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                          aria-label={`Remove alternate number ${idx + 1}`}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    ))}
                   </div>
 
                   <div>

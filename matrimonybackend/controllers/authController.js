@@ -109,6 +109,7 @@ export const registerMember = async (req, res) => {
       informerRelation,
       phone,
       secondaryPhone,
+      additionalPhones,
       bookNo,
       photo
     } = req.body
@@ -174,6 +175,9 @@ export const registerMember = async (req, res) => {
       informerRelation: informerRelation ? informerRelation.trim() : '',
       bookNo: bookNo ? bookNo.trim() : '',
       secondaryPhone: secondaryPhone ? secondaryPhone.trim() : '',
+      additionalPhones: Array.isArray(additionalPhones)
+        ? additionalPhones.map((n) => String(n || '').trim()).filter(Boolean).slice(0, 10)
+        : [],
       photo: photo || (gender === 'Groom'
         ? 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600'
         : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600'),

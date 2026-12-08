@@ -186,9 +186,23 @@ export default function ScreenshotPrivacyShield({
       }
     }
 
+    // Blackout immediately when the tab is hidden or window loses focus (e.g. Win+Shift+S, mobile screenshot overlay)
+    const handleVisibilityChange = () => {
+      if (document.hidden || document.visibilityState === 'hidden') {
+        reportAndBlackout('Screen capture or background switch detected. Screen blacked out.', 5000)
+      }
+    }
+
+    const handleWindowBlur = () => {
+      if (Date.now() - blackoutStartRef.current < 1500) return
+      reportAndBlackout('Screen focus lost (possible snipping or screenshot tool). Screen blacked out.', 5000)
+    }
+
     window.addEventListener('keydown', handleKeyDown, true)
     window.addEventListener('keyup', handleKeyUp, true)
     window.addEventListener('contextmenu', handleContextMenu)
+    window.addEventListener('blur', handleWindowBlur)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
     document.addEventListener('copy', handleCopy)
 
     return () => {
@@ -198,6 +212,8 @@ export default function ScreenshotPrivacyShield({
       window.removeEventListener('keydown', handleKeyDown, true)
       window.removeEventListener('keyup', handleKeyUp, true)
       window.removeEventListener('contextmenu', handleContextMenu)
+      window.removeEventListener('blur', handleWindowBlur)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
       document.removeEventListener('copy', handleCopy)
     }
   }, [enabled])

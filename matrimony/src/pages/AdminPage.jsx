@@ -1805,6 +1805,64 @@ export default function AdminPage({ activeTab = "profiles" }) {
                 </div>
               </div>
 
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-medium text-[var(--admin-gold-ink)]">
+                    Additional Phone Numbers
+                  </label>
+                  {(editingProfile.additionalPhones?.length || 0) < 5 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingProfile({
+                          ...editingProfile,
+                          additionalPhones: [
+                            ...(editingProfile.additionalPhones || []),
+                            "",
+                          ],
+                        })
+                      }
+                      className="text-xs font-semibold text-[var(--admin-gold-ink)] hover:underline cursor-pointer"
+                    >
+                      + Add Number
+                    </button>
+                  )}
+                </div>
+                {(editingProfile.additionalPhones || []).map((extraPhone, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      type="tel"
+                      value={extraPhone}
+                      placeholder={`Additional number ${idx + 1}`}
+                      onChange={(e) =>
+                        setEditingProfile({
+                          ...editingProfile,
+                          additionalPhones: (editingProfile.additionalPhones || []).map(
+                            (val, i) => (i === idx ? e.target.value : val)
+                          ),
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded border border-[var(--admin-border)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingProfile({
+                          ...editingProfile,
+                          additionalPhones: (editingProfile.additionalPhones || []).filter(
+                            (_, i) => i !== idx
+                          ),
+                        })
+                      }
+                      className="p-2 rounded border border-[var(--admin-border)] text-red-600 hover:bg-red-50 transition cursor-pointer"
+                      aria-label={`Remove additional number ${idx + 1}`}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block mb-1">Education</label>

@@ -245,6 +245,14 @@ body.privacy-blackout-active #kerala-kalyans-blackout-shield {
 }
 
 @media print {
+  html,
+  body {
+    display: none !important;
+    visibility: hidden !important;
+  }
+}
+
+@media print {
   html, body {
     background: #000000 !important;
     background-color: #000000 !important;

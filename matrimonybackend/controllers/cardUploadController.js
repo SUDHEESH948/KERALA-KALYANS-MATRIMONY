@@ -279,6 +279,23 @@ export async function saveCandidateCard(req, res) {
     return res.status(400).json({ error: 'Select a valid marriage status.' })
   }
 
+  const rawAdditionalPhones = Array.isArray(body.additionalPhones)
+    ? body.additionalPhones
+    : []
+  const cleanedAdditionalPhones = []
+  for (const item of rawAdditionalPhones.slice(0, 10)) {
+    const cleaned = typeof item === 'string' ? item.replace(/[\s()-]/g, '') : ''
+    if (!cleaned) continue
+    if (!/^(?:\+91)?[6-9]\d{9}$/.test(cleaned)) {
+      return res.status(400).json({ error: 'Each additional phone number must be a valid Indian mobile number.' })
+    }
+    cleanedAdditionalPhones.push(cleaned.slice(-10))
+  }
+  const secondaryPhone =
+    typeof body.secondaryPhone === 'string' && body.secondaryPhone.trim()
+      ? body.secondaryPhone.replace(/[\s()-]/g, '').slice(-10)
+      : (cleanedAdditionalPhones[0] || '')
+
   try {
     const id = randomUUID()
     const profile = await Profile.create({
@@ -287,6 +304,8 @@ export async function saveCandidateCard(req, res) {
       name,
       age,
       phone: phone.slice(-10),
+      secondaryPhone,
+      additionalPhones: cleanedAdditionalPhones,
       gender: body.gender,
       marriageType: marriageStatus,
       maritalStatus: marriageStatus,

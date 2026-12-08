@@ -24,7 +24,7 @@ const membershipExpiry = {
 }
 const openedProfileCount = { $size: { $ifNull: ['$openedProfileIds', []] } }
 const PROFILE_PREVIEW_FIELDS = 'id name gender age height marriageType maritalStatus religion caste star nakshatra motherTongue education profession location district photo photoPrivacy photoBlurredPlaceholder photoAccessRequests isApproved verified'
-const PROFILE_DETAIL_FIELDS = `${PROFILE_PREVIEW_FIELDS} email phone secondaryPhone houseName landmark postOffice pincode state country informerName informerRelation bookNo`
+const PROFILE_DETAIL_FIELDS = `${PROFILE_PREVIEW_FIELDS} email phone secondaryPhone additionalPhones houseName landmark postOffice pincode state country informerName informerRelation bookNo`
 
 /**
  * Generate cryptographically secure random temporary password
@@ -265,6 +265,7 @@ export const createProfile = async (req, res) => {
       email,
       phone,
       secondaryPhone,
+      additionalPhones,
       bookNo,
       password,
       photo
@@ -330,6 +331,9 @@ export const createProfile = async (req, res) => {
       email: cleanEmail,
       phone: phone ? phone.trim() : '',
       secondaryPhone: secondaryPhone ? secondaryPhone.trim() : '',
+      additionalPhones: Array.isArray(additionalPhones)
+        ? additionalPhones.map((n) => String(n || '').trim()).filter(Boolean).slice(0, 10)
+        : [],
       password: hashedPassword,
       photo: photo || (gender === 'Groom'
         ? 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600'

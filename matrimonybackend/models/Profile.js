@@ -172,6 +172,10 @@ const profileSchema = new mongoose.Schema(
       trim: true,
       default: ''
     },
+    additionalPhones: {
+      type: [String],
+      default: []
+    },
     whatsAppOptIn: Boolean,
     marriageSurvey: {
       status: {
