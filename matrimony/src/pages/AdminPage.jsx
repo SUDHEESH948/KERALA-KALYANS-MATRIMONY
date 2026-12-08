@@ -61,6 +61,36 @@ function sessionExpiresAt(token) {
   }
 }
 
+async function compressEditPhotoToWebp(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) throw new Error("Image compression unavailable.");
+    const maxDim = Math.max(img.naturalWidth, img.naturalHeight);
+    for (const edge of [1200, 960, 720, 480, 320]) {
+      const scale = Math.min(1, edge / maxDim);
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      for (const quality of [0.85, 0.72, 0.58, 0.42]) {
+        const webp = canvas.toDataURL("image/webp", quality);
+        if (webp.startsWith("data:image/webp;base64,") && webp.length <= 1_000_000) {
+          return webp;
+        }
+      }
+    }
+    throw new Error("Unable to compress photo under 1 MB.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export default function AdminPage({ activeTab = "profiles" }) {
   const navigate = useNavigate();
   const outletContext = useOutletContext() || {};
@@ -1822,17 +1852,57 @@ export default function AdminPage({ activeTab = "profiles" }) {
               </div>
 
               <div>
-                <label className="block mb-1">Photo URL</label>
+                <label className="block mb-1">Profile Photo</label>
+                <div className="flex items-center gap-3 mb-2">
+                  {editingProfile.photo ? (
+                    <img
+                      src={editingProfile.photo}
+                      alt={editingProfile.name || "Profile preview"}
+                      className="h-16 w-16 shrink-0 rounded-xl object-cover object-top border border-[var(--admin-border)] bg-[var(--admin-surface)]"
+                    />
+                  ) : (
+                    <div className="h-16 w-16 shrink-0 rounded-xl border border-dashed border-[var(--admin-border)] bg-[var(--admin-surface)] flex items-center justify-center text-[11px] text-[var(--admin-gold-text)]">
+                      No photo
+                    </div>
+                  )}
+                  <div className="flex flex-col gap-1.5">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] hover:bg-[var(--admin-gold)]/15 text-[var(--admin-gold-ink)] text-xs font-semibold cursor-pointer w-fit transition">
+                      <Upload size={13} />
+                      <span>Change Photo</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="sr-only"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          try {
+                            const webp = await compressEditPhotoToWebp(file);
+                            setEditingProfile((prev) => ({ ...prev, photo: webp }));
+                            showToast("Photo updated. Click Save Changes to apply.");
+                          } catch (err) {
+                            showToast(err.message || "Could not process image.");
+                          }
+                        }}
+                      />
+                    </label>
+                    <span className="text-[11px] text-[var(--admin-gold-text)]">
+                      Upload JPEG, PNG, or WEBP (auto-converted to WebP) or paste URL below.
+                    </span>
+                  </div>
+                </div>
                 <input
-                  type="url"
-                  value={editingProfile.photo}
+                  type="text"
+                  placeholder="Photo URL or base64 data URL"
+                  value={editingProfile.photo || ""}
                   onChange={(e) =>
                     setEditingProfile({
                       ...editingProfile,
                       photo: e.target.value,
                     })
                   }
-                  className="w-full px-3 py-2 rounded border border-[var(--admin-border)]"
+                  className="w-full px-3 py-2 rounded border border-[var(--admin-border)] text-xs"
                 />
               </div>
 
