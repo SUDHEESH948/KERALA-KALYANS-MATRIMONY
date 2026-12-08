@@ -31,7 +31,7 @@ const MAX_STORED_PHOTO_BYTES = 1_000_000;
 const MAX_UPLOAD_CARD_BYTES = 1_000_000;
 const MAX_RAW_SELECT_BYTES = 15_000_000;
 const SINGLE_EXTRACTION_TIMEOUT_MS = 30_000;
-const BULK_EXTRACTION_TIMEOUT_MS = 60_000;
+const BULK_EXTRACTION_TIMEOUT_MS = 90_000;
 
 function canvasToBlob(canvas, mimeType, quality) {
   return new Promise((resolve, reject) => {

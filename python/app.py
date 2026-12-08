@@ -182,6 +182,10 @@ def normalize_district(value: str) -> str:
     parts = [p.strip() for p in re.split(r"[,/\\-]+", value) if p.strip()]
     if not parts:
         return ""
+    if len(parts) == 1 and " " in parts[0]:
+        head, tail = parts[0].split(None, 1)
+        if head.lower() in DISTRICT_MAP:
+            return f"{DISTRICT_MAP[head.lower()]}, {tail.title()}"
     first = DISTRICT_MAP.get(parts[0].lower(), parts[0].title())
     if len(parts) > 1:
         rest = ", ".join(p.title() for p in parts[1:])
@@ -325,14 +329,31 @@ def extract_details(image: Image.Image) -> dict:
     return data
 
 
+@lru_cache(maxsize=1)
+def load_face_cascade():
+    cascade_cls = getattr(cv2, "CascadeClassifier", None)
+    cv2_data = getattr(cv2, "data", None)
+    haarcascades = getattr(cv2_data, "haarcascades", None)
+    if not cascade_cls or not haarcascades:
+        return None
+    cascade_path = os.path.join(haarcascades, "haarcascade_frontalface_default.xml")
+    if not os.path.isfile(cascade_path):
+        return None
+    cascade = cascade_cls(cascade_path)
+    return None if cascade.empty() else cascade
+
+
 def detect_face_crop(bgr_img: np.ndarray):
-    gray = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2GRAY)
-    face_cascade = cv2.CascadeClassifier(
-        cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-    )
-    faces = face_cascade.detectMultiScale(
-        gray, scaleFactor=1.1, minNeighbors=5, minSize=(45, 45)
-    )
+    face_cascade = load_face_cascade()
+    if face_cascade is None:
+        return None
+    try:
+        gray = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2GRAY)
+        faces = face_cascade.detectMultiScale(
+            gray, scaleFactor=1.1, minNeighbors=5, minSize=(45, 45)
+        )
+    except Exception:
+        return None
     if len(faces) == 0:
         return None
 

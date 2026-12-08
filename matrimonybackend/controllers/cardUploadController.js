@@ -4,32 +4,38 @@ import Profile from '../models/Profile.js'
 const WEBP_PREFIX = 'data:image/webp;base64,'
 const MAX_STORED_PHOTO_BYTES = 1_000_000
 const OCR_TIMEOUT_MS = 30_000
-const BULK_OCR_TIMEOUT_MS = 60_000
+const BULK_OCR_TIMEOUT_MS = 90_000
+const MAX_BULK_FILES = 5
 const optionalFields = ['height', 'religion', 'caste', 'star', 'fatherName', 'education', 'district']
-const MARRIAGE_STATUSES = [
+const MARRIAGE_STATUSES = new Set([
   'Never Married',
   'Divorced',
   'Widowed',
   'Awaiting Divorce',
   'Separated',
   'Second Marriage'
-]
+])
 
 function detectImageExtension(buffer, mimetype) {
-  const isJpeg = buffer.length >= 3 && buffer.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))
-  const isPng = buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))
-  const isWebp =
+  if (!Buffer.isBuffer(buffer)) return null
+  if (mimetype === 'image/jpeg' && buffer.length >= 3 && buffer.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) {
+    return 'jpg'
+  }
+  if (mimetype === 'image/png' && buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) {
+    return 'png'
+  }
+  if (
+    mimetype === 'image/webp' &&
     buffer.length >= 12 &&
     buffer.subarray(0, 4).equals(Buffer.from('RIFF', 'ascii')) &&
     buffer.subarray(8, 12).equals(Buffer.from('WEBP', 'ascii'))
-
-  if (mimetype === 'image/jpeg' && isJpeg) return 'jpg'
-  if (mimetype === 'image/png' && isPng) return 'png'
-  if (mimetype === 'image/webp' && isWebp) return 'webp'
+  ) {
+    return 'webp'
+  }
   return null
 }
 
-function getOcrEndpoint(pathname) {
+function resolveOcrUrl(pathname) {
   const ocrServiceUrl = process.env.OCR_SERVICE_URL?.trim()
   if (!ocrServiceUrl) {
     return { errorStatus: 503, error: 'Configure OCR_SERVICE_URL on the backend to enable card extraction.' }
@@ -41,40 +47,37 @@ function getOcrEndpoint(pathname) {
   }
 }
 
-async function callOcrEndpoint(req, res, { pathname, form, timeoutMs, logPrefix, totalSizeKB }) {
-  const endpoint = getOcrEndpoint(pathname)
-  if (endpoint.error) {
-    return { errorStatus: endpoint.errorStatus, error: endpoint.error }
-  }
-
-  const requestStartMs = Date.now()
-  const clientAbort = new AbortController()
+function attachClientAbort(req, res) {
+  const controller = new AbortController()
   const onClose = () => {
-    if (!res.writableEnded) {
-      clientAbort.abort()
-    }
+    if (!res.writableEnded) controller.abort()
   }
   req.on('close', onClose)
+  return {
+    signal: controller.signal,
+    cleanup: () => req.off('close', onClose)
+  }
+}
 
+async function postToOcr({ url, form, timeoutMs, clientSignal, logPrefix, totalSizeKB }) {
+  const requestStartMs = Date.now()
   const timeoutSignal = AbortSignal.timeout(timeoutMs)
   const ocrStartMs = Date.now()
   try {
-    const response = await fetch(endpoint.url, {
+    const response = await fetch(url, {
       method: 'POST',
       body: form,
-      signal: AbortSignal.any([timeoutSignal, clientAbort.signal])
+      signal: AbortSignal.any([timeoutSignal, clientSignal])
     })
     const ocrMs = Date.now() - ocrStartMs
     const result = await response.json().catch(() => ({}))
     const totalMs = Date.now() - requestStartMs
-    console.info(
-      `[${logPrefix}] status=${response.status} sizeKB=${totalSizeKB} ocrMs=${ocrMs} totalMs=${totalMs}`
-    )
+    console.info(`[${logPrefix}] status=${response.status} sizeKB=${totalSizeKB} ocrMs=${ocrMs} totalMs=${totalMs}`)
     return { ok: response.ok, status: response.status, result }
   } catch (err) {
     const ocrMs = Date.now() - ocrStartMs
     const totalMs = Date.now() - requestStartMs
-    if (clientAbort.signal.aborted) {
+    if (clientSignal.aborted) {
       console.info(`[${logPrefix}] status=aborted sizeKB=${totalSizeKB} ocrMs=${ocrMs} totalMs=${totalMs}`)
       return { aborted: true }
     }
@@ -83,12 +86,12 @@ async function callOcrEndpoint(req, res, { pathname, form, timeoutMs, logPrefix,
       `[${logPrefix}] status=${isTimeout ? 504 : 502} sizeKB=${totalSizeKB} ocrMs=${ocrMs} totalMs=${totalMs} reason=${err?.name || 'Error'}`
     )
     const timeoutSeconds = Math.round(timeoutMs / 1000)
-    const message = isTimeout
-      ? `OCR extraction timed out after ${timeoutSeconds} seconds. Please retry or enter details manually.`
-      : 'Unable to reach the OCR service. Check that it is running.'
-    return { errorStatus: isTimeout ? 504 : 502, error: message }
-  } finally {
-    req.off('close', onClose)
+    return {
+      errorStatus: isTimeout ? 504 : 502,
+      error: isTimeout
+        ? `OCR extraction timed out after ${timeoutSeconds} seconds. Please retry or enter details manually.`
+        : 'Unable to reach the OCR service. Check that it is running.'
+    }
   }
 }
 
@@ -117,17 +120,26 @@ export async function extractCandidateCard(req, res) {
     return res.status(415).json({ error: 'Select a valid JPEG, PNG, or WEBP card.' })
   }
 
+  const endpoint = resolveOcrUrl('/extract')
+  if (endpoint.error) return res.status(endpoint.errorStatus).json({ error: endpoint.error })
+
   const form = new FormData()
   form.append('image', new Blob([buffer], { type: mimetype }), `card.${ext}`)
 
-  const outcome = await callOcrEndpoint(req, res, {
-    pathname: '/extract',
-    form,
-    timeoutMs: OCR_TIMEOUT_MS,
-    logPrefix: 'card-extract',
-    totalSizeKB: Math.round(buffer.length / 1024)
-  })
-  return sendOcrResponse(res, outcome)
+  const clientAbort = attachClientAbort(req, res)
+  try {
+    const outcome = await postToOcr({
+      url: endpoint.url,
+      form,
+      timeoutMs: OCR_TIMEOUT_MS,
+      clientSignal: clientAbort.signal,
+      logPrefix: 'card-extract',
+      totalSizeKB: Math.round(buffer.length / 1024)
+    })
+    return sendOcrResponse(res, outcome)
+  } finally {
+    clientAbort.cleanup()
+  }
 }
 
 export async function extractCandidateCardsBulk(req, res) {
@@ -135,9 +147,12 @@ export async function extractCandidateCardsBulk(req, res) {
   if (files.length === 0) {
     return res.status(400).json({ error: 'Select 1 to 5 JPEG, PNG, or WEBP cards.' })
   }
-  if (files.length > 5) {
-    return res.status(400).json({ error: 'You can upload a maximum of 5 cards at a time.' })
+  if (files.length > MAX_BULK_FILES) {
+    return res.status(400).json({ error: `You can upload a maximum of ${MAX_BULK_FILES} cards at a time.` })
   }
+
+  const bulkEndpoint = resolveOcrUrl('/extract-bulk')
+  if (bulkEndpoint.error) return res.status(bulkEndpoint.errorStatus).json({ error: bulkEndpoint.error })
 
   const prepared = []
   const form = new FormData()
@@ -149,62 +164,65 @@ export async function extractCandidateCardsBulk(req, res) {
       return res.status(415).json({ error: `Invalid image format for ${file.originalname || `file ${i + 1}`}. Use JPEG, PNG, or WEBP.` })
     }
     const filename = file.originalname || `card-${i + 1}.${ext}`
-    prepared.push({ file, ext, filename })
+    prepared.push({ file, filename })
     totalBytes += file.buffer.length
     form.append('images', new Blob([file.buffer], { type: file.mimetype }), filename)
   }
 
-  const outcome = await callOcrEndpoint(req, res, {
-    pathname: '/extract-bulk',
-    form,
-    timeoutMs: BULK_OCR_TIMEOUT_MS,
-    logPrefix: 'card-extract-bulk',
-    totalSizeKB: Math.round(totalBytes / 1024)
-  })
-
-  if (outcome.aborted) return
-
-  // If the running OCR service doesn't have /extract-bulk yet, fall back to /extract per card.
-  if (!outcome.error && (outcome.status === 404 || outcome.status === 405)) {
-    const items = []
-    let succeeded = 0
-    for (const { file, filename } of prepared) {
-      const singleForm = new FormData()
-      singleForm.append('image', new Blob([file.buffer], { type: file.mimetype }), filename)
-      const singleOutcome = await callOcrEndpoint(req, res, {
-        pathname: '/extract',
-        form: singleForm,
-        timeoutMs: OCR_TIMEOUT_MS,
-        logPrefix: 'card-extract-fallback',
-        totalSizeKB: Math.round(file.buffer.length / 1024)
-      })
-      if (singleOutcome.aborted) return
-      if (singleOutcome.ok) {
-        succeeded += 1
-        items.push({
-          filename,
-          status: 'success',
-          data: singleOutcome.result.data || {},
-          photo: singleOutcome.result.photo || null,
-          missingFields: singleOutcome.result.missingFields || []
-        })
-      } else {
-        items.push({
-          filename,
-          status: 'error',
-          error: singleOutcome.error || singleOutcome.result?.error || `OCR failed (HTTP ${singleOutcome.status}).`
-        })
-      }
-    }
-    return res.json({
-      total: items.length,
-      succeeded,
-      failed: items.length - succeeded,
-      items
+  const clientAbort = attachClientAbort(req, res)
+  try {
+    const outcome = await postToOcr({
+      url: bulkEndpoint.url,
+      form,
+      timeoutMs: BULK_OCR_TIMEOUT_MS,
+      clientSignal: clientAbort.signal,
+      logPrefix: 'card-extract-bulk',
+      totalSizeKB: Math.round(totalBytes / 1024)
     })
-  }
 
-  return sendOcrResponse(res, outcome)
+    if (outcome.aborted) return
+
+    // Fall back to /extract per card only if the running OCR service doesn't expose /extract-bulk yet.
+    if (!outcome.error && (outcome.status === 404 || outcome.status === 405)) {
+      const singleEndpoint = resolveOcrUrl('/extract')
+      const items = []
+      let succeeded = 0
+      for (const { file, filename } of prepared) {
+        const singleForm = new FormData()
+        singleForm.append('image', new Blob([file.buffer], { type: file.mimetype }), filename)
+        const singleOutcome = await postToOcr({
+          url: singleEndpoint.url,
+          form: singleForm,
+          timeoutMs: OCR_TIMEOUT_MS,
+          clientSignal: clientAbort.signal,
+          logPrefix: 'card-extract-fallback',
+          totalSizeKB: Math.round(file.buffer.length / 1024)
+        })
+        if (singleOutcome.aborted) return
+        if (singleOutcome.ok) {
+          succeeded += 1
+          items.push({
+            filename,
+            status: 'success',
+            data: singleOutcome.result.data || {},
+            photo: singleOutcome.result.photo || null,
+            missingFields: singleOutcome.result.missingFields || []
+          })
+        } else {
+          items.push({
+            filename,
+            status: 'error',
+            error: singleOutcome.error || singleOutcome.result?.error || `OCR failed (HTTP ${singleOutcome.status}).`
+          })
+        }
+      }
+      return res.json({ total: items.length, succeeded, failed: items.length - succeeded, items })
+    }
+
+    return sendOcrResponse(res, outcome)
+  } finally {
+    clientAbort.cleanup()
+  }
 }
 
 export async function saveCandidateCard(req, res) {
@@ -245,7 +263,7 @@ export async function saveCandidateCard(req, res) {
     ? body.maritalStatus.trim()
     : (typeof body.marriageType === 'string' ? body.marriageType.trim() : '')
   const marriageStatus = rawMarriageStatus || 'Never Married'
-  if (!MARRIAGE_STATUSES.includes(marriageStatus)) {
+  if (!MARRIAGE_STATUSES.has(marriageStatus)) {
     return res.status(400).json({ error: 'Select a valid marriage status.' })
   }
 
