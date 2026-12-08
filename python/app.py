@@ -52,12 +52,12 @@ def preprocess_universal_image(image: Image.Image) -> np.ndarray:
         gray = cv2.bitwise_not(gray)
 
     height, width = gray.shape
-    scale = min(2.0, MAX_OCR_EDGE / max(height, width))
+    scale = min(1.5, MAX_OCR_EDGE / max(height, width))
     if scale != 1.0:
         gray = cv2.resize(
             gray,
             (max(1, round(width * scale)), max(1, round(height * scale))),
-            interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC,
+            interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR,
         )
 
     clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
@@ -271,6 +271,7 @@ def extract_details(image: Image.Image) -> dict:
         detail=1,
         paragraph=False,
         decoder="greedy",
+        batch_size=8,
         text_threshold=0.55,
         low_text=0.3,
     )

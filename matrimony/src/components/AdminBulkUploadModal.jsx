@@ -30,7 +30,6 @@ const defaultCrop = { left: 0, top: 32, right: 30, bottom: 73 };
 const MAX_STORED_PHOTO_BYTES = 1_000_000;
 const MAX_UPLOAD_CARD_BYTES = 1_000_000;
 const MAX_RAW_SELECT_BYTES = 15_000_000;
-const SINGLE_EXTRACTION_TIMEOUT_MS = 30_000;
 const BULK_EXTRACTION_TIMEOUT_MS = 90_000;
 
 function canvasToBlob(canvas, mimeType, quality) {
@@ -86,6 +85,11 @@ function parseJsonResponse(text, status) {
   try {
     return text ? JSON.parse(text) : {};
   } catch {
+    if (status === 504) {
+      throw new Error(
+        "The server timed out (HTTP 504). The OCR service may be waking up or busy — please retry."
+      );
+    }
     throw new Error(
       `Unexpected server response (HTTP ${status}). Check that the backend API and OCR service are reachable.`
     );
@@ -342,82 +346,81 @@ export default function AdminBulkUploadModal({ token, onClose, onImportSuccess }
     setBusy(true);
     setError("");
     try {
-      setStage(files.length > 1 ? `Compressing ${files.length} images...` : "Compressing image...");
-      const compressedFiles = [];
-      for (const file of files) {
-        compressedFiles.push(await compressCardForOcr(file));
+      const nextCards = [];
+      const total = files.length;
+
+      for (let idx = 0; idx < total; idx += 1) {
+        const file = files[idx];
         if (!inFlightRef.current) return;
-      }
 
-      const form = new FormData();
-      const isBulk = compressedFiles.length > 1;
-      if (isBulk) {
-        compressedFiles.forEach((f, idx) => form.append("images", f, files[idx].name || `card-${idx + 1}.jpg`));
-      } else {
-        form.append("image", compressedFiles[0], files[0].name || "card.jpg");
-      }
+        setStage(
+          total > 1
+            ? `Compressing card ${idx + 1} of ${total}...`
+            : "Compressing image..."
+        );
+        const compressedFile = await compressCardForOcr(file);
+        if (!inFlightRef.current) return;
 
-      setStage(isBulk ? `Uploading ${compressedFiles.length} images...` : "Uploading image...");
-      const result = await postCardExtract({
-        url: `${API_BASE}/profiles/${isBulk ? "card-extract-bulk" : "card-extract"}`,
-        token,
-        formData: form,
-        timeoutMs: isBulk ? BULK_EXTRACTION_TIMEOUT_MS : SINGLE_EXTRACTION_TIMEOUT_MS,
-        onUploadComplete: () => setStage(isBulk ? "Extracting details from cards..." : "Extracting candidate details..."),
-        onRegisterRequest: (xhr) => {
-          activeRequestRef.current = xhr;
-        },
-      });
+        const form = new FormData();
+        form.append("image", compressedFile, file.name || `card-${idx + 1}.jpg`);
 
-      setStage("Preparing preview...");
-      if (isBulk) {
-        const items = Array.isArray(result.items) ? result.items : [];
-        const nextCards = files.map((file, idx) => {
-          const item = items[idx] || {};
-          if (item.status === "error") {
-            return {
-              id: `${idx}-${file.name}`,
-              file,
-              filename: file.name,
-              details: buildEmptyDetails(),
-              photo: "",
-              crop: defaultCrop,
-              adjustingPhoto: true,
-              saved: false,
-              saving: false,
-              error: item.error || "Extraction failed; enter details manually.",
-            };
-          }
-          return {
+        setStage(
+          total > 1
+            ? `Uploading card ${idx + 1} of ${total}...`
+            : "Uploading image..."
+        );
+
+        try {
+          const result = await postCardExtract({
+            url: `${API_BASE}/profiles/card-extract`,
+            token,
+            formData: form,
+            timeoutMs: BULK_EXTRACTION_TIMEOUT_MS,
+            onUploadComplete: () =>
+              setStage(
+                total > 1
+                  ? `Extracting card ${idx + 1} of ${total}...`
+                  : "Extracting candidate details..."
+              ),
+            onRegisterRequest: (xhr) => {
+              activeRequestRef.current = xhr;
+            },
+          });
+
+          nextCards.push({
             id: `${idx}-${file.name}`,
             file,
-            filename: item.filename || file.name,
-            details: buildEmptyDetails(item.data || {}),
-            photo: item.photo?.base64 ? `data:${item.photo.mimeType};base64,${item.photo.base64}` : "",
-            crop: defaultCrop,
-            adjustingPhoto: false,
-            saved: false,
-            saving: false,
-            error: "",
-          };
-        });
-        setCards(nextCards);
-      } else {
-        setCards([
-          {
-            id: `0-${files[0].name}`,
-            file: files[0],
-            filename: files[0].name,
+            filename: file.name,
             details: buildEmptyDetails(result.data || {}),
-            photo: result.photo?.base64 ? `data:${result.photo.mimeType};base64,${result.photo.base64}` : "",
+            photo: result.photo?.base64
+              ? `data:${result.photo.mimeType};base64,${result.photo.base64}`
+              : "",
             crop: defaultCrop,
             adjustingPhoto: false,
             saved: false,
             saving: false,
             error: "",
-          },
-        ]);
+          });
+        } catch (cardErr) {
+          if (cardErr?.name === "AbortError") throw cardErr;
+          if (total === 1) throw cardErr;
+          nextCards.push({
+            id: `${idx}-${file.name}`,
+            file,
+            filename: file.name,
+            details: buildEmptyDetails(),
+            photo: "",
+            crop: defaultCrop,
+            adjustingPhoto: true,
+            saved: false,
+            saving: false,
+            error: cardErr.message || "Extraction failed; enter details manually.",
+          });
+        }
       }
+
+      setStage("Preparing preview...");
+      setCards(nextCards);
     } catch (err) {
       if (err?.name !== "AbortError") {
         setError(err.message || "Unable to process the candidate card(s).");
