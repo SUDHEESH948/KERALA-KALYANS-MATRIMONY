@@ -3,7 +3,7 @@ import Profile from '../models/Profile.js'
 
 const WEBP_PREFIX = 'data:image/webp;base64,'
 const MAX_STORED_PHOTO_BYTES = 1_000_000
-const OCR_TIMEOUT_MS = 30_000
+const OCR_TIMEOUT_MS = 60_000
 const BULK_OCR_TIMEOUT_MS = 90_000
 const MAX_BULK_FILES = 5
 const optionalFields = ['height', 'religion', 'caste', 'star', 'fatherName', 'education', 'district']
@@ -109,6 +109,18 @@ function sendOcrResponse(res, outcome) {
     })
   }
   return res.json(outcome.result)
+}
+
+export async function checkOcrHealth(_req, res) {
+  const endpoint = resolveOcrUrl('/health')
+  if (endpoint.error) return res.status(endpoint.errorStatus).json({ error: endpoint.error })
+  try {
+    const response = await fetch(endpoint.url, { signal: AbortSignal.timeout(15_000) })
+    const data = await response.json().catch(() => ({}))
+    return res.status(response.ok ? 200 : 502).json(data)
+  } catch {
+    return res.status(502).json({ status: 'unreachable' })
+  }
 }
 
 export async function extractCandidateCard(req, res) {

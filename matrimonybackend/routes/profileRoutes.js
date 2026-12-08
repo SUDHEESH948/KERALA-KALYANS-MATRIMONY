@@ -1,6 +1,6 @@
 import express from 'express'
 import multer from 'multer'
-import { extractCandidateCard, extractCandidateCardsBulk, saveCandidateCard } from '../controllers/cardUploadController.js'
+import { checkOcrHealth, extractCandidateCard, extractCandidateCardsBulk, saveCandidateCard } from '../controllers/cardUploadController.js'
 import {
   getProfiles,
   getMembershipStatus,
@@ -52,6 +52,7 @@ router.post('/', createProfile)
 router.post('/seed-sample-matches', requireSignedAdmin, seedSampleMatches)
 router.post('/bulk-import', requireSignedAdmin, bulkImportProfiles)
 router.post('/upload-pdf', requireSignedAdmin, uploadBiodataPdf)
+router.get('/card-health', requireCardAdmin, checkOcrHealth)
 router.post('/card-extract', requireCardAdmin, (req, res, next) => {
   uploadCard(req, res, (error) => {
     if (error?.code === 'LIMIT_FILE_SIZE') {

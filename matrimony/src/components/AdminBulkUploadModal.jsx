@@ -299,10 +299,15 @@ export default function AdminBulkUploadModal({ token, onClose, onImportSuccess }
   const activeRequestRef = useRef(null);
 
   useEffect(() => {
+    if (token) {
+      fetch(`${API_BASE}/profiles/card-health`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+    }
     return () => {
       activeRequestRef.current?.abort();
     };
-  }, []);
+  }, [token]);
 
   function handleCancel() {
     activeRequestRef.current?.abort();
