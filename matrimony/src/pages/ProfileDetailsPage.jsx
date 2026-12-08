@@ -54,7 +54,9 @@ export default function ProfileDetailsPage({
       setError("");
       setProfile(null);
       try {
-        const token = localStorage.getItem("apremiya_member_token");
+        const token =
+          localStorage.getItem("apremiya_member_token") ||
+          localStorage.getItem("apremiya_admin_token");
         const res = await fetch(
           `${API_BASE}/profiles/${encodeURIComponent(profileId)}`,
           {
@@ -66,7 +68,7 @@ export default function ProfileDetailsPage({
         if (controller.signal.aborted) return;
         if (res.ok) {
           setProfile(data);
-          if (data.id !== currentMember?.id) {
+          if (currentMember && data.id !== currentMember.id) {
             window.dispatchEvent(new Event("apremiya-profile-opened"));
           }
           // Check if interest was sent
